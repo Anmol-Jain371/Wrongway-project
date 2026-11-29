@@ -15,6 +15,7 @@ save the report → watch it feed the hotspot dashboard.**
 | Capability | Status |
 |---|---|
 | Voice capture with the browser Web Speech API (English `en-IN`, Kannada `kn-IN`, Hindi `hi-IN`) | Works in Chrome / Edge. Quality depends on the browser's speech service. |
+| Fallback chain for location and voice failures (manual pin, typed report) | Works, including a 10-second geolocation watchdog |
 | Editable transcript, typed report fallback, retry | Works |
 | Rule-based detection of category, vehicles and a location phrase | Works — **not** an LLM, see [Honest limitations](#honest-limitations) |
 | GPS capture with an 8-second timeout, draggable map pin fallback | Works |
@@ -141,10 +142,10 @@ curl -X POST http://127.0.0.1:8000/api/reports \
 py -m pytest
 ```
 
-26 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
+32 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
 coordinates, unknown language), ordering, duplicate rules (distance, category, time, similarity),
-corroboration, haversine sanity, DBSCAN clustering and hotspot summaries, and extraction for
-English, Kannada and Hindi samples.
+corroboration, haversine sanity, DBSCAN clustering and hotspot summaries, and extraction of
+category, vehicles and location phrases for English, Kannada and Hindi samples.
 
 ---
 

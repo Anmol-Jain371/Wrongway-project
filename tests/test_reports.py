@@ -87,6 +87,57 @@ def test_extract_fallback_is_other(client):
     assert body["vehicles"] == ["unknown"]
 
 
+def test_location_phrase_stops_at_the_next_clause(client):
+    body = client.post(
+        "/api/extract",
+        json={
+            "text": "A white car came from the wrong side near the Marathahalli bridge and almost hit an auto.",
+            "language": "en-IN",
+        },
+    ).json()
+    assert body["location_label"] == "Marathahalli bridge"
+    assert body["vehicles"] == ["car", "auto"]
+
+
+def test_location_phrase_simple_case(client):
+    body = client.post(
+        "/api/extract",
+        json={"text": "Two bikes came from the wrong side near the main junction.", "language": "en-IN"},
+    ).json()
+    assert body["location_label"] == "main junction"
+
+
+@pytest.mark.parametrize(
+    "text,language,expected_location",
+    [
+        (
+            "ಸಿಲ್ಕ್ ಬೋರ್ಡ್ ಜಂಕ್ಷನ್ ಹತ್ತಿರ ಎರಡು ಬೈಕ್ ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿವೆ.",
+            "kn-IN",
+            "ಸಿಲ್ಕ್ ಬೋರ್ಡ್ ಜಂಕ್ಷನ್",
+        ),
+        (
+            "ಮರಾಠಹಳ್ಳಿ ಸೇತುವೆ ಹತ್ತಿರ ಕಾರ್ ತಪ್ಪು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿದೆ.",
+            "kn-IN",
+            "ಮರಾಠಹಳ್ಳಿ ಸೇತುವೆ",
+        ),
+        (
+            "मराठाहल्ली पुल के पास बाइक उल्टी दिशा में आ रही थी।",
+            "hi-IN",
+            "मराठाहल्ली पुल",
+        ),
+        (
+            "हब्बल फ्लाईओवर के पास ट्रक गलत दिशा में खड़ा था।",
+            "hi-IN",
+            "हब्बल फ्लाईओवर",
+        ),
+    ],
+)
+def test_location_phrase_in_indic_languages(client, text, language, expected_location):
+    body = client.post("/api/extract", json={"text": text, "language": language}).json()
+    assert body["location_label"] == expected_location
+    assert body["category"] == "wrong_way"
+
+
 def test_analytics_summary_and_hours(client, report_payload):
     client.post("/api/reports", json=report_payload)
     summary = client.get("/api/analytics/summary").json()

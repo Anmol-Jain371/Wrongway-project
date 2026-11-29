@@ -34,6 +34,8 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "ಎದುರು ದಿಕ್ಕು",
             "ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ",
             "ತಪ್ಪು ದಿಕ್ಕು",
+            "ತಪ್ಪು ದಿಕ್ಕಿನಲ್ಲಿ",
+            "ತಪ್ಪು ದಿಕ್ಕಿನ",
             "ಒನ್ ವೇ",
             "गलत दिशा",
             "उल्टी तरफ",
@@ -103,10 +105,17 @@ VEHICLE_KEYWORDS: list[tuple[str, list[str]]] = [
 ]
 
 _LOCATION_PATTERNS = [
-    re.compile(r"\b(?:near|at|opposite|behind|beside|close to|around)\s+([^.,;!?]{2,45})", re.I),
-    re.compile(r"([^.,;!?]{2,45})\s*(?:ಹತ್ತಿರ|ಬಳಿ|ಎದುರು)"),
-    re.compile(r"([^.,;!?]{2,45})\s*(?:के पास|के सामने|के नज़दीक|नज़दीक)"),
+    re.compile(r"\b(?:near|at|opposite|behind|beside|close to|around)\s+([^.,;!?]{2,60})", re.I),
 ]
+
+# Postposition-style markers: the place name comes BEFORE the marker.
+_LOCATION_MARKERS = (
+    "ಹತ್ತಿರ", "ಬಳಿ", "ಸಮೀಪ", "ಎದುರು",
+    "के पास", "के सामने", "के नज़दीक", "के करीब", "नज़दीक",
+)
+
+# A location phrase usually ends where the next clause starts.
+_CLAUSE_BREAK = re.compile(r"\b(?:and|which|but|that|because|when|while|who|then)\b", re.I)
 
 _TRAILING_NOISE = re.compile(
     r"\b(?:coming|going|driving|moving|please|now|today|yesterday|fast|slowly)\b.*$", re.I
@@ -131,16 +140,37 @@ def extract_vehicles(text: str) -> list[str]:
     return found or ["unknown"]
 
 
+def _clean_phrase(phrase: str) -> str | None:
+    phrase = _CLAUSE_BREAK.split(phrase)[0]
+    phrase = _TRAILING_NOISE.sub("", phrase).strip(" ,.-")
+    phrase = re.sub(r"^(?:the|a|an)\s+", "", phrase, flags=re.I)
+    words = phrase.split()
+    if len(words) > 6:
+        phrase = " ".join(words[:6])
+    return phrase[:120] if len(phrase) >= 3 else None
+
+
 def extract_location_label(text: str) -> str | None:
     for pattern in _LOCATION_PATTERNS:
         match = pattern.search(text)
-        if not match:
-            continue
-        phrase = match.group(1).strip(" ,.-")
-        phrase = _TRAILING_NOISE.sub("", phrase).strip(" ,.-")
-        if len(phrase) >= 3:
-            return phrase[:120]
-    return None
+        if match:
+            phrase = _clean_phrase(match.group(1))
+            if phrase:
+                return phrase
+
+    # Kannada / Hindi: take the words preceding the first postposition.
+    earliest_index = None
+    for marker in _LOCATION_MARKERS:
+        index = text.find(marker)
+        if index > 0 and (earliest_index is None or index < earliest_index):
+            earliest_index = index
+    if earliest_index is None:
+        return None
+
+    words = text[:earliest_index].strip(" ,.-").split()
+    if not words:
+        return None
+    return _clean_phrase(" ".join(words[-6:]))
 
 
 def extract(text: str, language: str = "en-IN") -> dict:

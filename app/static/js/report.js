@@ -77,6 +77,7 @@ if (!speechSupported()) {
   $("browser-note").textContent =
     "This browser has no Web Speech API. Use Chrome or Edge for voice input, or type the report below.";
   $("browser-note").className = "callout warn";
+  $("browser-note").hidden = false;
 }
 
 recorder = new VoiceRecorder({
@@ -233,36 +234,53 @@ function ensureMap() {
   setTimeout(() => state.map.invalidateSize(), 120);
 }
 
+/* Never leave the user stuck: if geolocation never answers (an ignored
+ * permission prompt can hang indefinitely), fall back to the manual pin. */
+function enableManualLocation(message) {
+  $("gps-status").textContent = message;
+  $("gps-error").className = "callout warn";
+  $("gps-error").textContent =
+    "Manual mode: drag the marker or click the map. The report will be saved with location source “manual pin”.";
+  $("gps-error").hidden = false;
+  if (state.lat === null && state.map) {
+    const center = state.map.getCenter();
+    setCoords(center.lat, center.lng, "manual_pin", null);
+  }
+}
+
 function locate() {
-  const status = $("gps-status");
   if (!navigator.geolocation) {
-    status.textContent = "This browser has no location support. Drag the pin on the map.";
+    enableManualLocation("This browser has no location support. Set the pin on the map.");
     return;
   }
-  status.textContent = "Requesting your location…";
+  $("gps-status").textContent = "Requesting your location…";
   $("gps-error").textContent = "";
+  $("gps-error").hidden = true;
+
+  const watchdog = setTimeout(() => {
+    if (state.lat === null) {
+      enableManualLocation("Still waiting for a location. Set the pin on the map.");
+    }
+  }, 10000);
+
   navigator.geolocation.getCurrentPosition(
     (position) => {
+      clearTimeout(watchdog);
       const { latitude, longitude, accuracy } = position.coords;
       setCoords(latitude, longitude, "gps", accuracy);
       if (state.map) state.map.setView([latitude, longitude], 16);
-      status.textContent = "Location captured from GPS.";
+      $("gps-status").textContent = "Location captured from GPS.";
+      $("gps-error").hidden = true;
     },
     (error) => {
+      clearTimeout(watchdog);
       const reason =
         error.code === error.PERMISSION_DENIED
           ? "Location permission was denied."
           : error.code === error.TIMEOUT
           ? "Location timed out."
           : "Location is unavailable.";
-      status.textContent = `${reason} Drag the pin to set the location manually.`;
-      $("gps-error").className = "callout warn";
-      $("gps-error").textContent =
-        "Manual mode: drag the marker or click the map. The report will be saved with location source “manual pin”.";
-      if (state.lat === null && state.map) {
-        const center = state.map.getCenter();
-        setCoords(center.lat, center.lng, "manual_pin", null);
-      }
+      enableManualLocation(`${reason} Drag the pin to set the location manually.`);
     },
     { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
   );
