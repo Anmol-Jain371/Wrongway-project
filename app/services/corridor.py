@@ -71,8 +71,10 @@ def _recency_bonus(last_seen: str, now: datetime) -> int:
 
 
 def build_corridors(rows: list[dict], limit: int = 5,
-                    now: datetime | None = None) -> list[dict]:
+                    now: datetime | None = None,
+                    voter_trust: dict[str, float] | None = None) -> list[dict]:
     """Group report rows by named corridor and rank them by risk score."""
+    voter_trust = voter_trust or {}
     now = now or datetime.now(timezone.utc)
     groups: dict[str, list[dict]] = {}
     for row in rows:
@@ -84,7 +86,19 @@ def build_corridors(rows: list[dict], limit: int = 5,
     corridors: list[dict] = []
     for key, members in groups.items():
         count = len(members)
-        witnesses = sum(int(row.get("witnesses") or 0) for row in members)
+        raw_witnesses = 0
+        weighted_trust = 0.0
+        for row in members:
+            voters = row.get("witness_voters")
+            if voters:
+                raw_witnesses += len(voters)
+                weighted_trust += sum(voter_trust.get(v, 0.5) for v in voters)
+            else:
+                raw = int(row.get("witnesses") or 0)
+                raw_witnesses += raw
+                wt = row.get("witness_trust")
+                weighted_trust += float(wt if wt is not None else raw)
+        witnesses = raw_witnesses
         night = sum(1 for row in members if band_of_iso(row["created_at"]) == "night")
         night_share = night / count
         last_seen = max(row["created_at"] for row in members)
@@ -92,7 +106,7 @@ def build_corridors(rows: list[dict], limit: int = 5,
         for row in members:
             categories[row["category"]] = categories.get(row["category"], 0) + 1
         top_category, top_category_count = max(categories.items(), key=lambda item: item[1])
-        score = round(count * 10 + witnesses * 6 + night_share * 8
+        score = round(count * 10 + weighted_trust * 6 + night_share * 8
                       + _recency_bonus(last_seen, now), 1)
         corridors.append(
             {
@@ -100,6 +114,7 @@ def build_corridors(rows: list[dict], limit: int = 5,
                 "key": key,
                 "count": count,
                 "witnesses": witnesses,
+                "witness_trust": round(weighted_trust, 2),
                 "night_share": round(night_share, 2),
                 "top_category": top_category,
                 "top_category_count": top_category_count,

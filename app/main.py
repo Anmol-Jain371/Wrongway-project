@@ -82,3 +82,9 @@ def dashboard_page() -> FileResponse:
 @app.get("/history", include_in_schema=False)
 def history_page() -> FileResponse:
     return _page("history.html")
+
+
+@app.get("/brief", include_in_schema=False)
+def brief_page() -> FileResponse:
+    """The civic brief as a printable document, not just clipboard text."""
+    return _page("brief.html")

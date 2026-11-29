@@ -69,6 +69,7 @@ class VoiceRecorder {
     this.starting = false;
     this.finalText = "";
     this.failedSessions = 0;
+    this.captureRetried = false;
     this.heardSpeech = false;
     this.startupTimer = null;
     this.silenceTimer = null;
@@ -118,6 +119,7 @@ class VoiceRecorder {
   }
 
   startMeter() {
+    if (!this.stream) return;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
     try {
@@ -197,6 +199,13 @@ class VoiceRecorder {
       return false;
     }
 
+    // The permission prompt may have been answered seconds later, after the
+    // user already pressed stop. Never start recording behind their back.
+    if (!this.starting) {
+      this.stopMeter();
+      return false;
+    }
+
     if (!speechSupported()) {
       this.starting = false;
       this.onError(
@@ -213,7 +222,12 @@ class VoiceRecorder {
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
+    // Every handler ignores events from a previous recognition object, so a
+    // late `onend` from an aborted session cannot overwrite a real message.
+    const current = () => this.recognition === recognition;
+
     recognition.onstart = () => {
+      if (!current()) return;
       this.starting = false;
       this.active = true;
       clearTimeout(this.startupTimer);
@@ -221,6 +235,7 @@ class VoiceRecorder {
     };
 
     recognition.onresult = (event) => {
+      if (!current()) return;
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
@@ -236,8 +251,14 @@ class VoiceRecorder {
     };
 
     recognition.onerror = (event) => {
-      if (event.error === "aborted") return;
+      if (!current() || event.error === "aborted") return;
       this.starting = false;
+      // Some Android builds refuse to open the mic a second time while our
+      // level meter still holds it. Release it and let onend retry once.
+      if (event.error === "audio-capture" && !this.captureRetried) {
+        this.captureRetried = true;
+        this.stopMeter();
+      }
       if (event.error === "no-speech") {
         // Chrome fires this after a short quiet pause. Do not restart blindly.
         this.failedSessions += 1;
@@ -251,6 +272,7 @@ class VoiceRecorder {
     };
 
     recognition.onend = () => {
+      if (!current()) return;
       this.starting = false;
       if (!this.active) {
         this.onState("stopped");
@@ -273,16 +295,19 @@ class VoiceRecorder {
       }, 350);
     };
 
+    // Assign before starting: an immediate error event must still be seen as
+    // coming from the current session.
+    this.recognition = recognition;
     try {
       recognition.start();
     } catch (error) {
       this.starting = false;
+      this.recognition = null;
       this.onError("Could not start speech recognition. Try again, or type the report.");
       this.stopMeter();
       this.onState("blocked");
       return false;
     }
-    this.recognition = recognition;
 
     // The speech service occasionally never answers at all. Say so instead of
     // leaving a spinner spinning.

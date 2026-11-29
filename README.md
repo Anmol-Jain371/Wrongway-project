@@ -20,6 +20,9 @@ save the report → watch it feed the hotspot dashboard.**
 | "I saw this too" witness confirmation, one vote per browser | Works — a confirmed report stops being a single unverified claim |
 | Danger corridors: ranked, named stretches ("Marathahalli Bridge", "Hebbal Flyover") | Works, transparent score printed in the UI |
 | Risk clock: 24-hour incident dial with the busiest three-hour window | Works |
+| Next-3-hours forecast per corridor, with a printed confidence number | Works — smoothed time-of-day baseline, **not** a trained model |
+| Civic brief: a printable, sourced document for one corridor | Works — every count traceable to report IDs, with print/PDF styles |
+| Trust-weighted witnesses (a repeat verifier counts for more) | Works — 1st confirmation 0.5, 3rd or later 1.0 |
 | One-tap WhatsApp-ready alert text for a corridor | Works (clipboard) |
 | Editable transcript, typed report fallback, retry | Works |
 | Rule-based detection of category, vehicles and a location phrase | Works — **not** an LLM, see [Honest limitations](#honest-limitations) |
@@ -84,9 +87,11 @@ so reports survive restarts.
 
 1. `/` — home: language choice, microphone entry point, report count, hotspot preview.
 2. `/report` — the wizard: record → review/edit → confirm → saved, with the report ID.
-3. `/dashboard` — traffic intelligence: Leaflet map, hotspot circles, **danger corridors**, **risk
-   clock**, reports by hour, categories, and a witness button on every hotspot.
+3. `/dashboard` — traffic intelligence: a "right now" line, Leaflet map, hotspot circles, **danger
+   corridors**, **next-3-hours forecast**, **risk clock**, reports by hour, categories, and a witness
+   button on every hotspot.
 4. `/history` — every report with ID, time, location, verification status and witness count.
+5. `/brief?label=…` — the printable civic brief for one corridor.
 
 ---
 
@@ -129,6 +134,17 @@ and `marathahalli bridge` are one road). The ranking formula is printed on the d
 24 hourly buckets from stored timestamps, plus the busiest three consecutive hours, wrapping past
 midnight, and the night share (20:00–06:00).
 
+**Forecast** (`app/services/forecast.py`)
+A circularly smoothed share of past reports per hour of the day, scored forward over the next 1–6
+hours. Confidence = `reports/(reports+5) × peakedness`, so one report can never present itself as
+a prediction (its confidence stays under 0.2). Scores are normalised to a 0–100 index for display,
+with raw values kept in the payload. The method string is returned with the data.
+
+**Civic brief** (`GET /api/analytics/brief?label=…`)
+One corridor as a document: the facts, the exact score arithmetic, a table of report IDs with
+timestamps, and one suggested next step for a ward engineer. The page prints to a clean PDF. It is
+the chain from a citizen's voice to something a municipal office can file.
+
 **Time bands**
 Morning 06–10, afternoon 10–16, evening 16–20, night 20–06.
 
@@ -147,8 +163,10 @@ Morning 06–10, afternoon 10–16, evening 16–20, night 20–06.
 | `GET` | `/api/analytics/hotspots?eps_m=&min_samples=` | Clusters |
 | `GET` | `/api/analytics/by-hour` | 24 buckets and named time bands |
 | `POST` | `/api/reports/{public_id}/witness` | Confirm a report you saw too (one per browser) |
-| `GET` | `/api/analytics/corridors?limit=` | Ranked named stretches |
+| `GET` | `/api/analytics/corridors?limit=` | Ranked named stretches (trust-weighted) |
 | `GET` | `/api/analytics/clock` | 24-hour dial plus busiest window |
+| `GET` | `/api/analytics/forecast?horizon=` | Per-corridor risk over the next hours, with confidence |
+| `GET` | `/api/analytics/brief?label=` | Printable civic brief with sourced report IDs |
 
 Interactive docs: <http://127.0.0.1:8000/docs>
 
@@ -168,12 +186,14 @@ curl -X POST http://127.0.0.1:8000/api/reports \
 py -m pytest
 ```
 
-61 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
+71 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
 coordinates, unknown language), ordering, duplicate rules (distance, category, time, similarity),
 corroboration, witness confirmation (including the same device counting once), haversine sanity,
-DBSCAN clustering and hotspot summaries, corridor normalisation and ranking, the risk clock peak
-window, landmark noise ("bus stop" is not a bus), and extraction of category, vehicles and location
-phrases across English, Kannada, Hindi, Tamil, Telugu and Marathi.
+DBSCAN clustering and hotspot summaries, corridor normalisation and ranking, trust-weighted
+witnesses, the forecast (full-day surface, low confidence on one report, ranks, shares), the civic
+brief (real IDs quoted, 404 for unknown places), the risk clock peak window, landmark noise ("bus
+stop" is not a bus), and extraction of category, vehicles and location phrases across English,
+Kannada, Hindi, Tamil, Telugu and Marathi.
 
 ---
 
@@ -193,6 +213,7 @@ app/
     duplicate.py     Duplicate and corroboration rules
     hotspot.py       Haversine + DBSCAN + cluster summaries
     corridor.py      Named-place grouping and corridor risk scores
+    forecast.py      Time-of-day risk surface and confidence
     timeutil.py      Timestamps and time bands
   static/
     index.html report.html dashboard.html history.html
@@ -211,6 +232,27 @@ Dockerfile  docker-compose.yml  requirements.txt  .env.example
 Every page carries the same warning: report only after stopping safely, or let a passenger report.
 The app never prompts anyone to interact with it while driving.
 
+## The four mechanisms that are ours
+
+Written down here because they are the parts worth protecting and pitching.
+
+1. **Corridor normalisation→ranking.** Free-text place names in six scripts are normalised to one
+   comparable key, so two strangers describing one road become one ranked stretch. The score
+   (`reports×10 + weighted witnesses×6 + night share×8 + recency`) is printed, not hidden.
+2. **Trust-weighted corroboration.** Each browser carries one voting token; a token that has
+   confirmed several different reports counts for more (0.5 → 0.75 → 1.0). One drive-by tap
+   cannot carry the same weight as a repeat verifier, and a single report never becomes confirmed.
+3. **Confidence-gated forecasting.** A circularly smoothed time-of-day share, scored forward, with
+   `reports/(reports+5) × peakedness` as confidence. The gate is the point: thin evidence is
+   structurally unable to present itself as a prediction.
+4. **Provenance brief.** A one-corridor document whose every number can be recomputed from the
+   report IDs printed in it, styled to print as a civic filing. Voice → triage → ranked road →
+   filed document, with no unverifiable step in between.
+
+> None of these is a trained model, and the README says so wherever they appear. If you file for
+> a patent or a design registration, get a professional to check novelty and prior art — this list
+> is an engineering record, not legal advice.
+
 ## Honest limitations
 
 - **Voice depends on the browser.** Recognition availability and Kannada/Hindi accuracy vary by
@@ -220,7 +262,10 @@ The app never prompts anyone to interact with it while driving.
 - **Citizen reports are not verified incidents.** Statuses are `unverified`, `corroborated`
   (independent repeat nearby) or `possible_duplicate`. No traffic authority is integrated.
 - **Single-machine SQLite.** Fine for a prototype; not a multi-user service.
-- **Hotspots are descriptive**, not predictive. They summarise where reports cluster, nothing more.
+- **Hotspots are descriptive**, not predictive. They summarise where reports cluster.
+- **The forecast is a time-of-day baseline**, not a traffic model. It learns only "this stretch had
+  reports at these hours before". A new road, a diversion or a one-off event will not be anticipated,
+  and confidence is deliberately low while a corridor has few reports.
 - Docker files exist but were not executed here (Docker was not installed).
 
 ## Sample data

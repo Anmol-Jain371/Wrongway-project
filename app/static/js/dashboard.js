@@ -171,6 +171,75 @@ function renderCategories(summary) {
     .join("");
 }
 
+// 24 scaled hourly risk values as a tiny inline profile, so a corridor shows
+// *when* it is dangerous, not only how much.
+function sparkline(hourly) {
+  if (!hourly || !hourly.length) return "";
+  const max = Math.max(...hourly, 0.001);
+  const points = hourly
+    .map((value, hour) => {
+      const x = (hour / 23) * 100;
+      const y = 20 - (value / max) * 16;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  return `<svg class="spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">
+    <polyline points="${points}"></polyline></svg>`;
+}
+
+let forecastByKey = new Map();
+
+function renderForecast(payload) {
+  const list = document.getElementById("forecast-list");
+  const windowLabel = document.getElementById("forecast-window");
+  forecastByKey = new Map(payload.corridors.map((corridor) => [corridor.key, corridor]));
+
+  const first = payload.corridors[0];
+  if (!first) {
+    windowLabel.textContent = "—";
+    list.innerHTML = '<p class="hint">No named corridors yet.</p>';
+    document.getElementById("now-text").textContent =
+      "No named stretch has reports yet — the first named report starts the record.";
+    return;
+  }
+  windowLabel.textContent = `now ${String(payload.now_hour).padStart(2, "0")}:00 → ` +
+    `${String(first.window_from).padStart(2, "0")}:00–${String(first.window_to).padStart(2, "0")}:00`;
+
+  const pad = (hour) => String(hour).padStart(2, "0");
+  document.getElementById("now-text").innerHTML =
+    `<strong>${escapeHtml(first.label)}</strong> carries the most expected risk · ` +
+    `index <span class="mono">${first.index}</span> · ` +
+    `window <span class="mono">${pad(first.window_from)}:00–${pad(first.window_to)}:00</span> · ` +
+    `${first.count} report${first.count === 1 ? "" : "s"} · ` +
+    `confidence ${Math.round(first.confidence * 100)}%`;
+
+  list.innerHTML = payload.corridors
+    .slice(0, 3)
+    .map((corridor) => {
+      const delta = corridor.index - corridor.now_index;
+      const trend = delta > 0.05 ? "up" : delta < -0.05 ? "down" : "flat";
+      const arrow = trend === "up" ? "▲" : trend === "down" ? "▼" : "•";
+      return `
+      <div class="forecast-item is-${trend}">
+        <div class="forecast-head">
+          <span class="forecast-name">${escapeHtml(corridor.label)}</span>
+          <span class="forecast-score">${corridor.index}</span>
+        </div>
+        <div class="forecast-trend">
+          <span class="trend trend-${trend}">${arrow} ${trend === "flat" ? "steady" : `${Math.abs(delta).toFixed(1)} ${trend === "up" ? "worse" : "better"}`}</span>
+          <span class="mono">${corridor.share_of_risk}% of expected risk</span>
+        </div>
+        <div class="conf" title="confidence from report count and how peaked the pattern is">
+          <span style="--w:${Math.round(corridor.confidence * 100)}%"></span>
+        </div>
+        <div class="forecast-foot mono">
+          confidence ${Math.round(corridor.confidence * 100)}% · ${corridor.count} report${corridor.count === 1 ? "" : "s"}
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
 function renderCorridors(payload) {
   const list = document.getElementById("corridor-list");
   if (!payload.corridors.length) {
@@ -180,8 +249,9 @@ function renderCorridors(payload) {
   }
   const max = Math.max(...payload.corridors.map((corridor) => corridor.risk_score), 1);
   list.innerHTML = payload.corridors
-    .map(
-      (corridor) => `
+    .map((corridor) => {
+      const forecast = forecastByKey.get(corridor.key);
+      return `
       <li class="corridor">
         <span class="corridor-rank">${corridor.rank}</span>
         <div class="corridor-body">
@@ -192,18 +262,23 @@ function renderCorridors(payload) {
             · ${Math.round(corridor.night_share * 100)}% at night
             · ${escapeHtml(categoryLabel(corridor.top_category))}
           </div>
+          ${forecast ? sparkline(forecast.hourly) : ""}
           <div class="corridor-bar"><span style="--w:${Math.round((corridor.risk_score / max) * 100)}%"></span></div>
         </div>
         <div class="corridor-side">
           <span class="corridor-score">${corridor.risk_score}</span>
-          <button class="btn btn-ghost corridor-share" type="button"
-            data-label="${escapeHtml(corridor.label)}"
-            data-count="${corridor.count}"
-            data-night="${Math.round(corridor.night_share * 100)}"
-            data-category="${escapeHtml(categoryLabel(corridor.top_category))}">Copy alert</button>
+          <div class="corridor-actions">
+            <button class="mini-btn corridor-share" type="button"
+              data-label="${escapeHtml(corridor.label)}"
+              data-count="${corridor.count}"
+              data-night="${Math.round(corridor.night_share * 100)}"
+              data-category="${escapeHtml(categoryLabel(corridor.top_category))}">Alert</button>
+            <button class="mini-btn corridor-brief" type="button"
+              data-label="${escapeHtml(corridor.label)}">Brief</button>
+          </div>
         </div>
-      </li>`
-    )
+      </li>`;
+    })
     .join("");
 }
 
@@ -289,6 +364,14 @@ document.addEventListener("click", async (event) => {
     return;
   }
 
+  const briefButton = event.target.closest(".corridor-brief");
+  if (briefButton) {
+    // Opens the printable one-corridor document rather than dumping text.
+    const target = `/brief?label=${encodeURIComponent(briefButton.getAttribute("data-label"))}`;
+    window.open(target, "_blank", "noopener");
+    return;
+  }
+
   const shareButton = event.target.closest(".corridor-share");
   if (shareButton) {
     const label = shareButton.getAttribute("data-label");
@@ -318,19 +401,21 @@ async function load() {
     if (status !== "all") query.set("status", status);
     if (category !== "all") query.set("category", category);
 
-    const [summary, hotspots, byHour, reports, corridors, clock] = await Promise.all([
+    const [summary, hotspots, byHour, reports, corridors, clock, forecast] = await Promise.all([
       api("/api/analytics/summary"),
       api("/api/analytics/hotspots"),
       api("/api/analytics/by-hour"),
       api(`/api/reports?${query.toString()}`),
       api("/api/analytics/corridors"),
       api("/api/analytics/clock"),
+      api("/api/analytics/forecast"),
     ]);
 
     renderStats(summary);
     renderHotspots(hotspots);
     renderChart(byHour);
     renderCategories(summary);
+    renderForecast(forecast);
     renderCorridors(corridors);
     renderClock(clock);
     renderReports(reports);

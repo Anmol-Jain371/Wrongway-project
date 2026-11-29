@@ -48,6 +48,11 @@
         </div>
       </section>
 
+      <section class="now-strip reveal" id="now-strip" aria-live="polite">
+        <span class="now-tag">Right now</span>
+        <span class="now-text" id="now-text">Reading the saved reports…</span>
+      </section>
+
       <section class="grid grid-4 stats-grid reveal">
         <div class="card stat"><div class="value" id="stat-total">–</div><div class="label">Reports</div></div>
         <div class="card stat"><div class="value" id="stat-hotspots">–</div><div class="label">Hotspots</div></div>
@@ -100,6 +105,25 @@
         </div>
       </section>
 
+      <section class="section reveal">
+        <div class="card forecast-card">
+          <div class="row-between" style="align-items: baseline;">
+            <h3 style="margin-bottom: 0.2rem;">Next 3 hours</h3>
+            <span class="hint mono" id="forecast-window">—</span>
+          </div>
+          <p class="hint">
+            Each corridor's past reports, laid over the clock and read forward. The confidence
+            number is honest about thin evidence — three reports is not a prophecy.
+          </p>
+          <div class="forecast-grid" id="forecast-list">
+            <p class="hint">Loading…</p>
+          </div>
+          <p class="hint mono" style="font-size: 0.68rem; margin-top: 0.8rem;">
+            method = smoothed time-of-day share × reports × 10 + witness trust × 2 + night exposure
+          </p>
+        </div>
+      </section>
+
       <section class="section grid grid-2 reveal">
         <div class="card corridors-card">
           <div class="row-between" style="align-items: baseline;">
@@ -113,7 +137,8 @@
             <li class="list-item"><span>Loading…</span></li>
           </ol>
           <p class="hint mono" style="font-size: 0.68rem; margin-top: 0.8rem;">
-            score = reports×10 + witnesses×6 + night share×8 + recency
+            score = reports×10 + witness trust×6 + night share×8 + recency ·
+            witness trust: 1st confirmation 0.5, 3rd+ 1.0
           </p>
         </div>
         <div class="card clock-card">
