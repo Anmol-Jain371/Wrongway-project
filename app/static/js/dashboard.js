@@ -24,7 +24,7 @@ function renderStats(summary) {
   document.getElementById("stat-unverified").textContent = summary.unverified;
   document.getElementById("stat-duplicates").textContent = summary.possible_duplicates;
   document.getElementById("sample-note").textContent = summary.sample_total
-    ? `${summary.sample_total} of these reports are labelled sample data; ${summary.citizen_total} are submitted through the app.`
+    ? `${summary.sample_total} of these reports are labelled sample data; ${summary.citizen_total} submitted through the app.`
     : "No sample data in this database — every report was submitted through the app.";
 }
 
