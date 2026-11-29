@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WRONGWAY · Speak. Report. Identify. Improve.</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="safety-banner">
+    Report only after stopping safely — or ask a passenger to report. Never use this while driving.
+  </div>
+
+  <div class="wrap">
+    <nav class="nav">
+      <a class="brand" href="/"><span class="mark">W</span> WRONGWAY</a>
+      <div class="nav-links">
+        <a data-nav href="/">Home</a>
+        <a data-nav href="/report">Report</a>
+        <a data-nav href="/dashboard">Dashboard</a>
+        <a data-nav href="/history">History</a>
+      </div>
+    </nav>
+
+    <main class="page">
+      <section class="hero">
+        <div class="eyebrow">Public infrastructure &amp; civic services</div>
+        <h1>Wrong-way driving,<br />reported in your own voice.</h1>
+        <p class="lead">
+          Speak what you saw in English, Kannada or Hindi. WRONGWAY turns it into a
+          structured, reviewable report and shows where incidents keep repeating.
+        </p>
+
+        <div class="grid grid-2" style="margin-top: 1.6rem; align-items: end;">
+          <div class="field" style="margin-bottom: 0;">
+            <label for="language">Spoken language</label>
+            <select id="language">
+              <option value="en-IN">English (en-IN)</option>
+              <option value="kn-IN">Kannada (kn-IN)</option>
+              <option value="hi-IN">Hindi (hi-IN)</option>
+            </select>
+            <span class="hint">Speech recognition depends on the browser's speech service.</span>
+          </div>
+          <div class="hero-actions" style="margin-top: 0;">
+            <a class="btn btn-primary btn-lg" id="start-report" href="/report">🎙 Speak a report</a>
+            <a class="btn btn-ghost" href="/dashboard">View dashboard</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid grid-3">
+        <div class="card stat">
+          <div class="value" id="stat-total">–</div>
+          <div class="label">Reports saved</div>
+        </div>
+        <div class="card stat">
+          <div class="value" id="stat-hotspots">–</div>
+          <div class="label">Hotspots (2+ reports)</div>
+        </div>
+        <div class="card stat">
+          <div class="value" id="stat-duplicates">–</div>
+          <div class="label">Flagged duplicates</div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Recurring locations</h2>
+          <a href="/dashboard">Open traffic intelligence →</a>
+        </div>
+        <div class="card">
+          <ul class="list" id="hotspot-list">
+            <li class="list-item"><span>Loading hotspots…</span></li>
+          </ul>
+          <p class="hint" id="hotspot-note" style="margin: 0.9rem 0 0;">
+            A hotspot needs at least two citizen reports within 150 m. One report never marks an area.
+          </p>
+        </div>
+      </section>
+
+      <section class="section grid grid-3">
+        <div class="card">
+          <h3>1 · Speak</h3>
+          <p class="muted">Microphone in your language, or type the report if voice is unavailable.</p>
+        </div>
+        <div class="card">
+          <h3>2 · Confirm</h3>
+          <p class="muted">Check the transcript, category and map pin, then save. You get a report ID.</p>
+        </div>
+        <div class="card">
+          <h3>3 · Improve</h3>
+          <p class="muted">Saved reports feed the hotspot map and time-of-day analysis.</p>
+        </div>
+      </section>
+
+      <p class="footer">
+        WRONGWAY prototype · Reports are citizen submissions and stay <strong>unverified</strong> until
+        independently corroborated. Not connected to any traffic authority.
+      </p>
+    </main>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/home.js"></script>
+</body>
+</html>

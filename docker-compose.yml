@@ -1,0 +1,11 @@
+services:
+  wrongway:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      WRONGWAY_DB: /app/data/wrongway.db
+    volumes:
+      # Reports survive a container restart: the SQLite file lives here.
+      - ./data:/app/data
+    restart: unless-stopped

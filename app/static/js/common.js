@@ -1,0 +1,130 @@
+/* Shared helpers: API access, labels, formatting, small UI utilities. */
+
+const CATEGORY_LABELS = {
+  wrong_way: "Wrong-way driving",
+  wrong_side_parking: "Wrong-side parking",
+  signal_violation: "Signal violation",
+  dangerous_driving: "Dangerous driving",
+  other: "Other",
+};
+
+const STATUS_LABELS = {
+  unverified: "Unverified",
+  possible_duplicate: "Possible duplicate",
+  corroborated: "Corroborated",
+};
+
+const VEHICLE_LABELS = {
+  two_wheeler: "Two-wheeler",
+  car: "Car",
+  auto: "Auto",
+  bus: "Bus",
+  truck: "Truck",
+  unknown: "Unclear",
+};
+
+const LANGUAGE_LABELS = {
+  "en-IN": "English",
+  "kn-IN": "Kannada",
+  "hi-IN": "Hindi",
+};
+
+const BAND_LABELS = {
+  morning: "Morning (06–10)",
+  afternoon: "Afternoon (10–16)",
+  evening: "Evening (16–20)",
+  night: "Night (20–06)",
+};
+
+const LANG_STORAGE_KEY = "wrongway.lang";
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") {
+        message = body.detail;
+      } else if (Array.isArray(body.detail) && body.detail.length) {
+        message = body.detail.map((d) => d.msg || "invalid value").join("; ");
+      }
+    } catch (_) {
+      /* keep the status message */
+    }
+    throw new Error(message);
+  }
+  return res.json();
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[ch]));
+}
+
+function badge(status) {
+  return `<span class="badge badge-${status}">${escapeHtml(STATUS_LABELS[status] || status)}</span>`;
+}
+
+function sampleBadge(isSample) {
+  return isSample ? ' <span class="badge badge-sample">sample</span>' : "";
+}
+
+function timeAgo(iso) {
+  const then = new Date(iso).getTime();
+  const minutes = Math.round((Date.now() - then) / 60000);
+  if (Number.isNaN(minutes)) return "unknown";
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+function formatTime(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("en-IN", {
+    day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true,
+  });
+}
+
+function categoryLabel(category) {
+  return CATEGORY_LABELS[category] || category;
+}
+
+function vehiclesLabel(vehicles) {
+  if (!vehicles || !vehicles.length) return "Vehicle unclear";
+  return vehicles.map((v) => VEHICLE_LABELS[v] || v).join(", ");
+}
+
+function savedLanguage() {
+  try {
+    return localStorage.getItem(LANG_STORAGE_KEY) || "en-IN";
+  } catch (_) {
+    return "en-IN";
+  }
+}
+
+function rememberLanguage(lang) {
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, lang);
+  } catch (_) {
+    /* storage may be blocked; the choice still applies this session */
+  }
+}
+
+function markActiveNav() {
+  const path = window.location.pathname.replace(/\/$/, "") || "/";
+  document.querySelectorAll("[data-nav]").forEach((link) => {
+    const target = link.getAttribute("href").replace(/\/$/, "") || "/";
+    if (target === path) link.classList.add("active");
+  });
+}
+
+document.addEventListener("DOMContentLoaded", markActiveNav);

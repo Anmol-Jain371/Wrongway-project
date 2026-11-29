@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Traffic intelligence · WRONGWAY</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+</head>
+<body>
+  <div class="safety-banner">
+    Report only after stopping safely — or ask a passenger to report. Never use this while driving.
+  </div>
+
+  <div class="wrap">
+    <nav class="nav">
+      <a class="brand" href="/"><span class="mark">W</span> WRONGWAY</a>
+      <div class="nav-links">
+        <a data-nav href="/">Home</a>
+        <a data-nav href="/report">Report</a>
+        <a data-nav href="/dashboard">Dashboard</a>
+        <a data-nav href="/history">History</a>
+      </div>
+    </nav>
+
+    <main class="page">
+      <h1 style="font-size: clamp(1.7rem, 4vw, 2.4rem);">Traffic intelligence</h1>
+      <p>Built from saved reports only. A single report is never shown as a confirmed problem.</p>
+      <p class="hint" id="sample-note">Loading…</p>
+
+      <section class="grid grid-4">
+        <div class="card stat"><div class="value" id="stat-total">–</div><div class="label">Reports</div></div>
+        <div class="card stat"><div class="value" id="stat-hotspots">–</div><div class="label">Hotspots</div></div>
+        <div class="card stat"><div class="value" id="stat-corroborated">–</div><div class="label">Corroborated</div></div>
+        <div class="card stat"><div class="value" id="stat-unverified">–</div><div class="label">Unverified</div></div>
+      </section>
+
+      <div class="row-between section" style="margin-bottom: 0.8rem;">
+        <div class="btn-row">
+          <div class="field" style="margin-bottom: 0;">
+            <label for="filter-status">Status</label>
+            <select id="filter-status">
+              <option value="all">All statuses</option>
+              <option value="unverified">Unverified</option>
+              <option value="corroborated">Corroborated</option>
+              <option value="possible_duplicate">Possible duplicate</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom: 0;">
+            <label for="filter-category">Category</label>
+            <select id="filter-category">
+              <option value="all">All categories</option>
+              <option value="wrong_way">Wrong-way driving</option>
+              <option value="wrong_side_parking">Wrong-side parking</option>
+              <option value="signal_violation">Signal violation</option>
+              <option value="dangerous_driving">Dangerous driving</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <button class="btn" id="btn-refresh" type="button" style="align-self: flex-end;">Refresh</button>
+        </div>
+        <span class="hint" id="load-note">Loading…</span>
+      </div>
+
+      <section class="grid" style="grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);">
+        <div class="card" style="padding: 0.6rem;">
+          <div class="map map-lg" id="map"></div>
+          <p class="hint" style="margin: 0.6rem 0 0.2rem;">
+            Markers: grey unverified · <span style="color: #35d0a5;">green corroborated</span> ·
+            <span style="color: #f5c062;">amber possible duplicate</span>. Amber circles are hotspots
+            (DBSCAN, 150 m radius, minimum 2 reports).
+          </p>
+        </div>
+        <div class="card">
+          <h3>Hotspots</h3>
+          <p class="hint" style="margin-bottom: 0.7rem;">Click one to zoom the map.</p>
+          <ul class="list" id="hotspot-list">
+            <li class="list-item"><span>Loading…</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section grid grid-2">
+        <div class="card">
+          <h3>Reports by hour of day</h3>
+          <p class="hint">From each saved report's timestamp.</p>
+          <svg class="chart" id="chart" viewBox="0 0 520 200" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Bar chart of reports per hour"></svg>
+          <div id="band-list" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.6rem;"></div>
+        </div>
+        <div class="card">
+          <h3>Category breakdown</h3>
+          <p class="hint">What citizens are reporting.</p>
+          <ul class="list" id="category-list">
+            <li class="list-item"><span>Loading…</span></li>
+          </ul>
+          <p class="hint" style="margin-top: 0.8rem;">
+            Possible duplicates: <strong id="stat-duplicates">–</strong> — flagged for review, never deleted.
+          </p>
+        </div>
+      </section>
+
+      <p class="footer">
+        Clustering parameters: haversine distance, eps = 150 m, minimum 2 reports. Duplicate rule: ≤ 300 m,
+        same category, within 60 minutes, ≥ 50% text similarity.
+      </p>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

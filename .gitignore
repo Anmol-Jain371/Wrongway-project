@@ -1,0 +1,25 @@
+# Runtime database (created on first start)
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local environment
+.env
+.env.local
+
+# Local run artefacts
+server.log
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

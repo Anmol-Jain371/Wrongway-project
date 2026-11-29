@@ -1,0 +1,144 @@
+"""Report creation, retrieval and extraction preview."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, HTTPException, Query
+
+from ..database import db
+from ..models import ExtractIn, ExtractionOut, ReportIn
+from ..services.duplicate import find_corroborating, find_duplicate
+from ..services.extract import extract
+
+router = APIRouter(prefix="/api", tags=["reports"])
+
+CATEGORY_ORDER = [
+    "wrong_way",
+    "wrong_side_parking",
+    "signal_violation",
+    "dangerous_driving",
+    "other",
+]
+
+
+def _new_public_id(conn) -> str:
+    day = datetime.now(timezone.utc).strftime("%y%m%d")
+    for _ in range(50):
+        candidate = f"WW-{day}-{uuid.uuid4().hex[:4].upper()}"
+        if conn.execute("SELECT 1 FROM reports WHERE public_id = ?", (candidate,)).fetchone() is None:
+            return candidate
+    raise HTTPException(status_code=500, detail="could not allocate a report id")
+
+
+def serialise(row) -> dict:
+    record = dict(row)
+    try:
+        record["vehicles"] = json.loads(record["vehicles"])
+    except (TypeError, ValueError):
+        record["vehicles"] = []
+    record["is_sample"] = bool(record["is_sample"])
+    return record
+
+
+def _insert(conn, *, public_id: str, created_at: str, description: str, language: str,
+            category: str, vehicles: list[str], lat: float, lng: float,
+            accuracy_m: float | None, location_source: str, location_label: str | None,
+            status: str, duplicate_of: str | None, is_sample: int = 0) -> None:
+    conn.execute(
+        """
+        INSERT INTO reports (public_id, created_at, description, language, category, vehicles,
+                             lat, lng, accuracy_m, location_source, location_label,
+                             status, duplicate_of, method, is_sample)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rule_based', ?)
+        """,
+        (public_id, created_at, description, language, category, json.dumps(vehicles),
+         lat, lng, accuracy_m, location_source, location_label, status, duplicate_of, is_sample),
+    )
+
+
+@router.post("/extract", response_model=ExtractionOut)
+def extract_preview(payload: ExtractIn) -> ExtractionOut:
+    """Rule-based reading of a transcript, shown as an editable suggestion."""
+    return ExtractionOut(**extract(payload.text, payload.language))
+
+
+@router.post("/reports", status_code=201)
+def create_report(payload: ReportIn) -> dict:
+    reading = extract(payload.description, payload.language)
+    category = payload.category or reading["category"]
+    vehicles = payload.vehicles or reading["vehicles"]
+    location_label = payload.location_label or reading["location_label"]
+    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    with db() as conn:
+        public_id = _new_public_id(conn)
+        duplicate = find_duplicate(conn, category, payload.lat, payload.lng, created_at,
+                                   payload.description, exclude_public_id=public_id)
+        status = "unverified"
+        duplicate_of = None
+        corroborated_ids: list[str] = []
+
+        if duplicate is not None:
+            status = "possible_duplicate"
+            duplicate_of = duplicate["row"]["public_id"]
+        else:
+            corroborating = find_corroborating(conn, payload.lat, payload.lng, created_at,
+                                               exclude_public_id=public_id)
+            if corroborating:
+                status = "corroborated"
+                corroborated_ids = [row["public_id"] for row in corroborating]
+
+        _insert(conn, public_id=public_id, created_at=created_at, description=payload.description,
+                language=payload.language, category=category, vehicles=vehicles,
+                lat=payload.lat, lng=payload.lng, accuracy_m=payload.accuracy_m,
+                location_source=payload.location_source, location_label=location_label,
+                status=status, duplicate_of=duplicate_of)
+
+        # An independent second report confirms the first one too.
+        for prior in corroborated_ids:
+            conn.execute(
+                "UPDATE reports SET status = 'corroborated' WHERE public_id = ? AND status = 'unverified'",
+                (prior,),
+            )
+
+        row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
+
+    record = serialise(row)
+    record["duplicate_detail"] = (
+        {"public_id": duplicate["row"]["public_id"], "distance_m": duplicate["distance_m"],
+         "similarity": duplicate["similarity"], "created_at": duplicate["row"]["created_at"]}
+        if duplicate else None
+    )
+    return record
+
+
+@router.get("/reports")
+def list_reports(limit: int = Query(default=50, ge=1, le=500),
+                 status: str | None = Query(default=None),
+                 category: str | None = Query(default=None)) -> dict:
+    clauses, params = [], []
+    if status and status != "all":
+        clauses.append("status = ?")
+        params.append(status)
+    if category and category != "all":
+        clauses.append("category = ?")
+        params.append(category)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(limit)
+    with db() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM reports {where} ORDER BY created_at DESC, id DESC LIMIT ?", params
+        ).fetchall()
+    return {"count": len(rows), "reports": [serialise(row) for row in rows]}
+
+
+@router.get("/reports/{public_id}")
+def get_report(public_id: str) -> dict:
+    with db() as conn:
+        row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="report not found")
+    return serialise(row)
