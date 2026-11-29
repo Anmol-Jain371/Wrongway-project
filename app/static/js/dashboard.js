@@ -66,15 +66,21 @@ function renderHotspots(payload) {
 
     const top = Object.entries(spot.categories).sort((a, b) => b[1] - a[1])[0];
     const item = document.createElement("li");
-    item.className = "list-item";
+    item.className = "list-item hotspot-item";
     item.innerHTML = `
       <span>
         <span class="dot dot-${escapeHtml(top[0])}"></span>
         <strong>${spot.count} reports</strong> · ${escapeHtml(categoryLabel(top[0]))}
         <small>${escapeHtml(BAND_LABELS[spot.peak_band] || spot.peak_band)} · last ${escapeHtml(timeAgo(spot.last_seen))}</small>
+        <button class="witness-btn" type="button" data-witness="${escapeHtml(spot.latest_report_id)}">
+          👁 I saw this too${spot.witnesses ? ` · ${spot.witnesses}` : ""}
+        </button>
       </span>
       <span class="mono">${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}</span>`;
-    item.addEventListener("click", () => map.setView([spot.lat, spot.lng], 16));
+    item.addEventListener("click", (event) => {
+      if (event.target.closest(".witness-btn")) return;
+      map.setView([spot.lat, spot.lng], 16);
+    });
     item.style.cursor = "pointer";
     list.appendChild(item);
   });
@@ -165,6 +171,144 @@ function renderCategories(summary) {
     .join("");
 }
 
+function renderCorridors(payload) {
+  const list = document.getElementById("corridor-list");
+  if (!payload.corridors.length) {
+    list.innerHTML =
+      '<li class="list-item"><span>No named corridors yet — mention a landmark when you report and it ranks here.</span></li>';
+    return;
+  }
+  const max = Math.max(...payload.corridors.map((corridor) => corridor.risk_score), 1);
+  list.innerHTML = payload.corridors
+    .map(
+      (corridor) => `
+      <li class="corridor">
+        <span class="corridor-rank">${corridor.rank}</span>
+        <div class="corridor-body">
+          <div class="corridor-name">${escapeHtml(corridor.label)}</div>
+          <div class="corridor-meta">
+            ${corridor.count} report${corridor.count === 1 ? "" : "s"}
+            · ${corridor.witnesses} witness${corridor.witnesses === 1 ? "" : "es"}
+            · ${Math.round(corridor.night_share * 100)}% at night
+            · ${escapeHtml(categoryLabel(corridor.top_category))}
+          </div>
+          <div class="corridor-bar"><span style="--w:${Math.round((corridor.risk_score / max) * 100)}%"></span></div>
+        </div>
+        <div class="corridor-side">
+          <span class="corridor-score">${corridor.risk_score}</span>
+          <button class="btn btn-ghost corridor-share" type="button"
+            data-label="${escapeHtml(corridor.label)}"
+            data-count="${corridor.count}"
+            data-night="${Math.round(corridor.night_share * 100)}"
+            data-category="${escapeHtml(categoryLabel(corridor.top_category))}">Copy alert</button>
+        </div>
+      </li>`
+    )
+    .join("");
+}
+
+function renderClock(payload) {
+  const svg = document.getElementById("clock");
+  const note = document.getElementById("clock-note");
+  const max = Math.max(1, ...payload.hours.map((entry) => entry.count));
+  const peakHours = new Set([
+    payload.peak.from,
+    (payload.peak.from + 1) % 24,
+    (payload.peak.from + 2) % 24,
+  ]);
+  const cx = 130;
+  const cy = 130;
+  const inner = 44;
+  const outer = 100;
+
+  let spokes = "";
+  payload.hours.forEach((entry) => {
+    const angle = ((entry.hour * 15 - 90) * Math.PI) / 180;
+    const length = inner + (entry.count / max) * (outer - inner);
+    const x1 = cx + Math.cos(angle) * inner;
+    const y1 = cy + Math.sin(angle) * inner;
+    const x2 = cx + Math.cos(angle) * length;
+    const y2 = cy + Math.sin(angle) * length;
+    const peak = peakHours.has(entry.hour);
+    spokes += `<line class="clock-spoke${peak ? " is-peak" : ""}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(
+      1
+    )}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"><title>${entry.hour}:00 · ${entry.count} reports</title></line>`;
+  });
+
+  let labels = "";
+  [0, 6, 12, 18].forEach((hour) => {
+    const angle = ((hour * 15 - 90) * Math.PI) / 180;
+    const x = cx + Math.cos(angle) * (outer + 16);
+    const y = cy + Math.sin(angle) * (outer + 16) + 3.5;
+    labels += `<text class="clock-label" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle">${String(
+      hour
+    ).padStart(2, "0")}</text>`;
+  });
+
+  svg.innerHTML =
+    `<circle class="clock-ring" cx="${cx}" cy="${cy}" r="${outer + 8}"></circle>` +
+    spokes +
+    labels +
+    `<text class="clock-total" x="${cx}" y="${cy - 2}" text-anchor="middle">${payload.total}</text>` +
+    `<text class="clock-caption" x="${cx}" y="${cy + 16}" text-anchor="middle">reports</text>`;
+
+  note.textContent = payload.total
+    ? `Busiest window ${String(payload.peak.from).padStart(2, "0")}:00–${String(payload.peak.to).padStart(
+        2,
+        "0"
+      )}:59 holds ${payload.peak.count} reports (${Math.round(payload.peak.share * 100)}%). ${Math.round(
+        payload.night_share * 100
+      )}% of everything happened at night.`
+    : "No reports yet — the clock fills as citizens report.";
+}
+
+async function confirmWitness(publicId, button) {
+  button.disabled = true;
+  try {
+    const record = await api(`/api/reports/${publicId}/witness`, {
+      method: "POST",
+      body: JSON.stringify({ voter: voterToken() }),
+    });
+    button.classList.add("is-confirmed");
+    button.textContent = record.already_confirmed
+      ? `\u2713 already confirmed \u00b7 ${record.witnesses}`
+      : `\u2713 confirmed \u00b7 ${record.witnesses}`;
+    await load();
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "Retry confirmation";
+    document.getElementById("load-note").textContent = `Witness failed: ${error.message}`;
+  }
+}
+
+document.addEventListener("click", async (event) => {
+  const witnessButton = event.target.closest("[data-witness]");
+  if (witnessButton) {
+    event.stopPropagation();
+    confirmWitness(witnessButton.getAttribute("data-witness"), witnessButton);
+    return;
+  }
+
+  const shareButton = event.target.closest(".corridor-share");
+  if (shareButton) {
+    const label = shareButton.getAttribute("data-label");
+    const count = shareButton.getAttribute("data-count");
+    const night = shareButton.getAttribute("data-night");
+    const category = shareButton.getAttribute("data-category");
+    const text =
+      `\u26a0\ufe0f WRONGWAY alert \u2014 ${label}: ${count} citizen report${count === "1" ? "" : "s"} ` +
+      `of ${category.toLowerCase()}, ${night}% of them at night. ` +
+      `Crowd-reported, not officially verified. Drive carefully.`;
+    const copied = await copyText(text);
+    const original = shareButton.textContent;
+    shareButton.textContent = copied ? "Copied for WhatsApp" : "Copy failed";
+    setTimeout(() => {
+      shareButton.textContent = original;
+    }, 1800);
+    return;
+  }
+});
+
 async function load() {
   const status = document.getElementById("filter-status").value;
   const category = document.getElementById("filter-category").value;
@@ -174,17 +318,21 @@ async function load() {
     if (status !== "all") query.set("status", status);
     if (category !== "all") query.set("category", category);
 
-    const [summary, hotspots, byHour, reports] = await Promise.all([
+    const [summary, hotspots, byHour, reports, corridors, clock] = await Promise.all([
       api("/api/analytics/summary"),
       api("/api/analytics/hotspots"),
       api("/api/analytics/by-hour"),
       api(`/api/reports?${query.toString()}`),
+      api("/api/analytics/corridors"),
+      api("/api/analytics/clock"),
     ]);
 
     renderStats(summary);
     renderHotspots(hotspots);
     renderChart(byHour);
     renderCategories(summary);
+    renderCorridors(corridors);
+    renderClock(clock);
     renderReports(reports);
     note.textContent = `Updated ${new Date().toLocaleTimeString("en-IN", {
       hour: "2-digit",

@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-Language = Literal["en-IN", "kn-IN", "hi-IN"]
+Language = Literal["en-IN", "kn-IN", "hi-IN", "ta-IN", "te-IN", "mr-IN"]
 Category = Literal[
     "wrong_way",
     "wrong_side_parking",
@@ -53,6 +53,12 @@ class ReportIn(BaseModel):
 class ExtractIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     language: Language = "en-IN"
+
+
+class WitnessIn(BaseModel):
+    """A second citizen confirming a report they saw too."""
+
+    voter: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class ExtractionOut(BaseModel):

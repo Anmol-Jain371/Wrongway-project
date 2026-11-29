@@ -84,10 +84,14 @@ def summarise_cluster(rows: list[dict], eps_m: float = 150.0) -> dict:
         band = band_of_iso(row["created_at"])
         bands[band] = bands.get(band, 0) + 1
     peak_band = max(bands.items(), key=lambda item: item[1])[0]
+    latest = max(rows, key=lambda row: row["created_at"])
     return {
         "lat": round(lat, 6),
         "lng": round(lng, 6),
         "count": count,
+        "witnesses": sum(int(row.get("witnesses") or 0) for row in rows),
+        "latest_report_id": latest["public_id"],
+        "latest_category": latest["category"],
         "radius_m": round(max(radius, 25.0)),
         "categories": categories,
         "first_seen": times[0],

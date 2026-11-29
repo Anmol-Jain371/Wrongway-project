@@ -14,8 +14,13 @@ save the report → watch it feed the hotspot dashboard.**
 
 | Capability | Status |
 |---|---|
-| Voice capture with the browser Web Speech API (English `en-IN`, Kannada `kn-IN`, Hindi `hi-IN`) | Works in Chrome / Edge. Quality depends on the browser's speech service. |
-| Fallback chain for location and voice failures (manual pin, typed report) | Works, including a 10-second geolocation watchdog |
+| Voice capture with the browser Web Speech API — English `en-IN`, Kannada `kn-IN`, Hindi `hi-IN`, Tamil `ta-IN`, Telugu `te-IN`, Marathi `mr-IN` | Works in Chrome / Edge. Quality depends on the browser's speech service. |
+| Real microphone meter (getUserMedia + AnalyserNode) that moves with your voice | Works; proves the mic is live even when transcription fails |
+| Fallback chain for location and voice failures (manual pin, typed report) | Works, including a 10-second geolocation watchdog and named microphone errors |
+| "I saw this too" witness confirmation, one vote per browser | Works — a confirmed report stops being a single unverified claim |
+| Danger corridors: ranked, named stretches ("Marathahalli Bridge", "Hebbal Flyover") | Works, transparent score printed in the UI |
+| Risk clock: 24-hour incident dial with the busiest three-hour window | Works |
+| One-tap WhatsApp-ready alert text for a corridor | Works (clipboard) |
 | Editable transcript, typed report fallback, retry | Works |
 | Rule-based detection of category, vehicles and a location phrase | Works — **not** an LLM, see [Honest limitations](#honest-limitations) |
 | GPS capture with an 8-second timeout, draggable map pin fallback | Works |
@@ -51,8 +56,10 @@ automatically at `data/wrongway.db` (override with `WRONGWAY_DB`).
 
 - **Chrome or Edge** for voice input (Web Speech API). Firefox and many mobile browsers do not
   expose it; the app detects this and offers a typed report instead.
-- The microphone prompt must be accepted. If it is denied, the page explains how to re-enable it
-  and keeps the typed path available.
+- The microphone prompt must be accepted. The page opens the microphone itself before asking for
+  transcription, so a blocked or missing device produces a named message (denied, busy, no device)
+  in under a second instead of a silent button. A live level meter shows whether audio is arriving,
+  and "Type instead" is always on screen.
 - Speech recognition is usually a network service provided by the browser. Kannada and Hindi
   quality varies, and mixed-language speech may be transcribed imperfectly — which is exactly why
   every transcript is editable before submission.
@@ -77,8 +84,9 @@ so reports survive restarts.
 
 1. `/` — home: language choice, microphone entry point, report count, hotspot preview.
 2. `/report` — the wizard: record → review/edit → confirm → saved, with the report ID.
-3. `/dashboard` — traffic intelligence: Leaflet map, hotspot circles, reports by hour, categories.
-4. `/history` — every report with ID, time, location and verification status.
+3. `/dashboard` — traffic intelligence: Leaflet map, hotspot circles, **danger corridors**, **risk
+   clock**, reports by hour, categories, and a witness button on every hotspot.
+4. `/history` — every report with ID, time, location, verification status and witness count.
 
 ---
 
@@ -106,6 +114,21 @@ An independent report within 150 m and 3 hours marks both as `corroborated`. Ind
 different text — an identical repeat is flagged as a duplicate instead, because it may be the same
 person or a copy.
 
+**Witness confirmation** (`POST /api/reports/{id}/witness`)
+A second citizen presses "I saw this too". Each browser carries a random token, stored in
+`witness_votes` with a primary key on `(report, voter)`, so refreshing cannot inflate the count.
+One witness moves a report from `unverified` to `corroborated` and adds to its corridor score.
+This is the verification layer — no AI, no authority required, just neighbours agreeing.
+
+**Danger corridors** (`app/services/corridor.py`)
+Reports are grouped by their free-text place name after normalisation (`near Marathahalli Bridge!`
+and `marathahalli bridge` are one road). The ranking formula is printed on the dashboard:
+`score = reports×10 + witnesses×6 + night share×8 + recency`. Unlabelled reports are never ranked.
+
+**Risk clock** (`GET /api/analytics/clock`)
+24 hourly buckets from stored timestamps, plus the busiest three consecutive hours, wrapping past
+midnight, and the night share (20:00–06:00).
+
 **Time bands**
 Morning 06–10, afternoon 10–16, evening 16–20, night 20–06.
 
@@ -123,6 +146,9 @@ Morning 06–10, afternoon 10–16, evening 16–20, night 20–06.
 | `GET` | `/api/analytics/summary` | Counts by status, language, category |
 | `GET` | `/api/analytics/hotspots?eps_m=&min_samples=` | Clusters |
 | `GET` | `/api/analytics/by-hour` | 24 buckets and named time bands |
+| `POST` | `/api/reports/{public_id}/witness` | Confirm a report you saw too (one per browser) |
+| `GET` | `/api/analytics/corridors?limit=` | Ranked named stretches |
+| `GET` | `/api/analytics/clock` | 24-hour dial plus busiest window |
 
 Interactive docs: <http://127.0.0.1:8000/docs>
 
@@ -142,10 +168,12 @@ curl -X POST http://127.0.0.1:8000/api/reports \
 py -m pytest
 ```
 
-32 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
+61 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
 coordinates, unknown language), ordering, duplicate rules (distance, category, time, similarity),
-corroboration, haversine sanity, DBSCAN clustering and hotspot summaries, and extraction of
-category, vehicles and location phrases for English, Kannada and Hindi samples.
+corroboration, witness confirmation (including the same device counting once), haversine sanity,
+DBSCAN clustering and hotspot summaries, corridor normalisation and ranking, the risk clock peak
+window, landmark noise ("bus stop" is not a bus), and extraction of category, vehicles and location
+phrases across English, Kannada, Hindi, Tamil, Telugu and Marathi.
 
 ---
 
@@ -161,9 +189,10 @@ app/
     reports.py       Create/list/get + extraction preview
     analytics.py     Summary, hotspots, by-hour
   services/
-    extract.py       Keyword extraction (en / kn / hi)
+    extract.py       Keyword extraction (en / kn / hi / ta / te / mr)
     duplicate.py     Duplicate and corroboration rules
     hotspot.py       Haversine + DBSCAN + cluster summaries
+    corridor.py      Named-place grouping and corridor risk scores
     timeutil.py      Timestamps and time bands
   static/
     index.html report.html dashboard.html history.html

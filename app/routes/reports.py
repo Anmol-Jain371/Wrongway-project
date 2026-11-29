@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Query
 
 from ..database import db
-from ..models import ExtractIn, ExtractionOut, ReportIn
+from ..models import ExtractIn, ExtractionOut, ReportIn, WitnessIn
 from ..services.duplicate import find_corroborating, find_duplicate
 from ..services.extract import extract
 
@@ -40,6 +40,7 @@ def serialise(row) -> dict:
     except (TypeError, ValueError):
         record["vehicles"] = []
     record["is_sample"] = bool(record["is_sample"])
+    record["witnesses"] = int(record.get("witnesses") or 0)
     return record
 
 
@@ -133,6 +134,40 @@ def list_reports(limit: int = Query(default=50, ge=1, le=500),
             f"SELECT * FROM reports {where} ORDER BY created_at DESC, id DESC LIMIT ?", params
         ).fetchall()
     return {"count": len(rows), "reports": [serialise(row) for row in rows]}
+
+
+@router.post("/reports/{public_id}/witness")
+def add_witness(public_id: str, payload: WitnessIn) -> dict:
+    """A second citizen confirms they saw the same thing.
+
+    One confirmation per browser token, so a refresh cannot inflate the
+    count. A confirmed report stops being a single unverified claim.
+    """
+    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with db() as conn:
+        row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="report not found")
+
+        already = conn.execute(
+            "SELECT 1 FROM witness_votes WHERE report_public_id = ? AND voter = ?",
+            (public_id, payload.voter),
+        ).fetchone() is not None
+        if not already:
+            conn.execute(
+                "INSERT INTO witness_votes (report_public_id, voter, created_at) VALUES (?, ?, ?)",
+                (public_id, payload.voter, created_at),
+            )
+            conn.execute(
+                "UPDATE reports SET witnesses = witnesses + 1, status = 'corroborated' "
+                "WHERE public_id = ?",
+                (public_id,),
+            )
+        row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
+
+    record = serialise(row)
+    record["already_confirmed"] = already
+    return record
 
 
 @router.get("/reports/{public_id}")

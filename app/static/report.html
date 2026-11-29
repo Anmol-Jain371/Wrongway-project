@@ -55,6 +55,9 @@
               <option value="en-IN">English · en-IN</option>
               <option value="kn-IN">ಕನ್ನಡ · kn-IN</option>
               <option value="hi-IN">हिन्दी · hi-IN</option>
+              <option value="ta-IN">தமிழ் · ta-IN</option>
+              <option value="te-IN">తెలుగు · te-IN</option>
+              <option value="mr-IN">मराठी · mr-IN</option>
             </select>
           </div>
           <div class="field" style="margin: 0;">
@@ -70,12 +73,14 @@
             <button class="mic" id="mic-btn" type="button" aria-label="Start or stop recording">
               <span id="mic-icon" aria-hidden="true">🎙</span>
             </button>
-            <div class="wave" aria-hidden="true">
+            <div class="wave" id="wave" aria-hidden="true">
               <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
+            <div class="wave-caption">mic level</div>
             <div class="mic-status" id="mic-status" aria-live="polite">
               Press the microphone and describe what you saw.
             </div>
+            <button class="btn btn-ghost" id="btn-type-instead" type="button">⌨ Type instead</button>
           </div>
 
           <div>

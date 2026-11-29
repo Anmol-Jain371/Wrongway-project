@@ -32,10 +32,17 @@ CREATE TABLE IF NOT EXISTS reports (
     status          TEXT NOT NULL DEFAULT 'unverified',
     duplicate_of    TEXT,
     method          TEXT NOT NULL DEFAULT 'rule_based',
-    is_sample       INTEGER NOT NULL DEFAULT 0
+    is_sample       INTEGER NOT NULL DEFAULT 0,
+    witnesses       INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_reports_created ON reports (created_at);
 CREATE INDEX IF NOT EXISTS idx_reports_status ON reports (status);
+CREATE TABLE IF NOT EXISTS witness_votes (
+    report_public_id TEXT NOT NULL,
+    voter            TEXT NOT NULL,
+    created_at       TEXT NOT NULL,
+    PRIMARY KEY (report_public_id, voter)
+);
 """
 
 
@@ -63,3 +70,7 @@ def db():
 def init_db() -> None:
     with db() as conn:
         conn.executescript(SCHEMA)
+        # Databases created before the witness feature need the column added.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(reports)")}
+        if "witnesses" not in columns:
+            conn.execute("ALTER TABLE reports ADD COLUMN witnesses INTEGER NOT NULL DEFAULT 0")

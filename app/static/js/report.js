@@ -44,7 +44,9 @@ function showStep(step) {
 /* ---------- step 1: recording ---------- */
 
 const langSelect = $("lang-select");
+if (!LANGUAGE_LABELS[state.lang]) state.lang = "en-IN";
 langSelect.value = state.lang;
+state.lang = langSelect.value || "en-IN";
 
 function syncTranscript(value) {
   state.description = value;
@@ -72,50 +74,74 @@ function setMicStatus(text, listening) {
   node.classList.toggle("listening", Boolean(listening));
 }
 
+const waveEl = $("wave");
+let lastVoiceError = "";
+
 if (!speechSupported()) {
-  $("mic-btn").disabled = true;
   $("browser-note").textContent =
-    "This browser has no Web Speech API. Use Chrome or Edge for voice input, or type the report below.";
+    "This browser has no speech-to-text (Web Speech API). The microphone meter still proves your mic " +
+    "is live; for voice transcripts use Chrome or Edge, or type the report below.";
   $("browser-note").className = "callout warn";
   $("browser-note").hidden = false;
 }
 
 recorder = new VoiceRecorder({
   lang: state.lang,
+  onLevel: (level) => {
+    if (waveEl) waveEl.style.setProperty("--level", level.toFixed(3));
+  },
   onTranscript: (text) => {
     syncTranscript(text);
-    if (text.trim()) setMicStatus("Transcribing… speak naturally, then press stop.", true);
+    if (text.trim()) setMicStatus("Transcribing — speak naturally, then press stop.", true);
   },
   onState: (status) => {
+    const engaged = status === "starting" || status === "listening";
     state.recording = status === "listening";
-    $("mic-btn").classList.toggle("recording", state.recording);
-    $("mic-icon").textContent = state.recording ? "■" : "🎙";
-    if (status === "listening") setMicStatus("Listening… press stop when you finish.", true);
+    $("mic-btn").classList.toggle("recording", engaged);
+    $("mic-icon").textContent = engaged ? "■" : "🎙";
+    document.body.classList.toggle("recording", engaged);
+    if (status === "starting") setMicStatus("Opening the microphone… allow the permission prompt.", true);
+    if (status === "listening") setMicStatus("Listening — speak, then press stop.", true);
+    if (status === "meter-only") {
+      setMicStatus("Microphone live. This browser cannot transcribe — type the report.", false);
+    }
     if (status === "stopped") {
       setMicStatus(
         state.description.trim()
           ? "Recording stopped. Check the transcript below."
-          : "No speech detected. Try again, or type the report.",
+          : "Nothing recorded. Press the microphone again, or type the report.",
         false
       );
     }
+    if (status === "blocked") {
+      // Never replace the specific reason with a generic one.
+      setMicStatus(lastVoiceError || "Microphone stopped. You can retry, or type the report below.", false);
+    }
   },
   onError: (message) => {
+    lastVoiceError = message;
     state.recording = false;
     $("mic-btn").classList.remove("recording");
     $("mic-icon").textContent = "🎙";
+    document.body.classList.remove("recording");
     setMicStatus(message, false);
   },
 });
 
 $("mic-btn").addEventListener("click", () => {
-  if (state.recording) {
+  if (recorder.active || recorder.starting) {
     recorder.stop();
     return;
   }
   if (state.description.trim()) syncTranscript("");
   $("error-1").textContent = "";
   recorder.start();
+});
+
+$("btn-type-instead").addEventListener("click", () => {
+  if (recorder.active || recorder.starting) recorder.stop();
+  $("transcript").focus();
+  $("transcript").scrollIntoView({ block: "center", behavior: "smooth" });
 });
 
 $("btn-continue-1").addEventListener("click", () => {

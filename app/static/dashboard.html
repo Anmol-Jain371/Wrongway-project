@@ -87,7 +87,8 @@
           <p class="hint" style="margin: 0.65rem 0 0.15rem;">
             Markers: grey unverified · <span style="color: #2fe0a8;">green corroborated</span> ·
             <span style="color: #ffcf6b;">amber possible duplicate</span>. Amber circles are hotspots
-            (DBSCAN, 150 m radius, minimum 2 reports).
+            (DBSCAN, 150 m radius, minimum 2 reports). Press “I saw this too” on a hotspot to confirm
+            it as a second witness.
           </p>
         </div>
         <div class="card hotspots-card">
@@ -96,6 +97,30 @@
           <ul class="list" id="hotspot-list">
             <li class="list-item"><span>Loading…</span></li>
           </ul>
+        </div>
+      </section>
+
+      <section class="section grid grid-2 reveal">
+        <div class="card corridors-card">
+          <div class="row-between" style="align-items: baseline;">
+            <h3 style="margin-bottom: 0.2rem;">Danger corridors</h3>
+            <span class="hint">named stretches</span>
+          </div>
+          <p class="hint">
+            The same reports, read as roads instead of dots. Ranked from the place names citizens typed.
+          </p>
+          <ol class="corridor-list" id="corridor-list">
+            <li class="list-item"><span>Loading…</span></li>
+          </ol>
+          <p class="hint mono" style="font-size: 0.68rem; margin-top: 0.8rem;">
+            score = reports×10 + witnesses×6 + night share×8 + recency
+          </p>
+        </div>
+        <div class="card clock-card">
+          <h3 style="margin-bottom: 0.2rem;">Risk clock</h3>
+          <p class="hint">Each spoke is one hour of the day, sized by saved reports.</p>
+          <svg class="clock" id="clock" viewBox="0 0 260 260" role="img" aria-label="24 hour incident clock"></svg>
+          <p class="hint" id="clock-note"></p>
         </div>
       </section>
 

@@ -36,10 +36,16 @@ async function loadHistory() {
               <br><small class="hint">${escapeHtml(report.location_label || "no label")} · ${report.location_source === "gps" ? "GPS" : "manual"}</small>
             </td>
             <td>${badge(report.status)}${
+              report.witnesses
+                ? `<br><small class="hint">👁 ${report.witnesses} witness${report.witnesses === 1 ? "" : "es"}</small>`
+                : ""
+            }${
               report.duplicate_of
                 ? `<br><small class="hint">dup of <span class="mono">${escapeHtml(report.duplicate_of)}</span></small>`
                 : ""
-            }</td>
+            }
+            <button class="witness-btn" type="button" data-witness="${escapeHtml(report.public_id)}">👁 I saw this too</button>
+            </td>
           </tr>`;
       })
       .join("");
@@ -48,6 +54,26 @@ async function loadHistory() {
     note.className = "error";
   }
 }
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-witness]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const record = await api(`/api/reports/${button.getAttribute("data-witness")}/witness`, {
+      method: "POST",
+      body: JSON.stringify({ voter: voterToken() }),
+    });
+    button.textContent = record.already_confirmed
+      ? "✓ already confirmed"
+      : `✓ confirmed · ${record.witnesses}`;
+    await loadHistory();
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "Retry confirmation";
+    document.getElementById("history-note").textContent = `Witness failed: ${error.message}`;
+  }
+});
 
 document.getElementById("filter-status").addEventListener("change", loadHistory);
 document.getElementById("filter-category").addEventListener("change", loadHistory);

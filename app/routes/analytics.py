@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from ..database import db
+from ..services.corridor import build_corridors
 from ..services.hotspot import build_hotspots
 from ..services.timeutil import BANDS, band_counts, parse_iso
 
@@ -57,6 +58,53 @@ def hotspots(eps_m: float = EPS_METRES, min_samples: int = MIN_SAMPLES) -> dict:
         "hotspots": clusters,
         "note": "Hotspots need at least two citizen reports within the radius; "
                 "a single report is never shown as an area-level problem.",
+    }
+
+
+@router.get("/corridors")
+def corridors(limit: int = Query(default=5, ge=1, le=20)) -> dict:
+    """Ranked named stretches: the same reports, read as roads not dots."""
+    with db() as conn:
+        rows = _all_rows(conn)
+    ranked = build_corridors(rows, limit=limit)
+    return {
+        "count": len(ranked),
+        "corridors": ranked,
+        "method": "count*10 + witnesses*6 + night_share*8 + recency_bonus",
+        "note": "Grouped from the free-text location label each citizen typed. "
+                "Reports without a usable label are not ranked.",
+    }
+
+
+@router.get("/clock")
+def clock() -> dict:
+    """24-hour risk clock with the busiest three-hour window."""
+    with db() as conn:
+        rows = _all_rows(conn)
+    hours = [0] * 24
+    for row in rows:
+        hours[parse_iso(row["created_at"]).hour] += 1
+
+    best_start, best_total = 0, -1
+    for start in range(24):
+        window = sum(hours[(start + offset) % 24] for offset in range(3))
+        if window > best_total:
+            best_start, best_total = start, window
+
+    return {
+        "total": len(rows),
+        "hours": [{"hour": hour, "count": hours[hour]} for hour in range(24)],
+        "peak": {
+            "from": best_start,
+            "to": (best_start + 2) % 24,
+            "count": best_total,
+            "share": round(best_total / len(rows), 2) if rows else 0.0,
+        },
+        "night_share": round(
+            sum(hours[hour] for hour in list(range(20, 24)) + list(range(0, 6))) / len(rows), 2
+        ) if rows else 0.0,
+        "note": "Every tick is a stored report timestamp; the highlighted window is "
+                "the busiest three consecutive hours, wrapping past midnight.",
     }
 
 

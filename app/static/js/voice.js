@@ -1,8 +1,14 @@
-/* Browser speech recognition wrapper.
+/* Voice capture: real microphone first, speech service second.
  *
- * Web Speech API availability genuinely varies by browser and by language.
- * This module reports exactly what happened instead of guessing, and every
- * caller has a manual text path.
+ * Two engines run together:
+ *   1. getUserMedia + AnalyserNode  -> proves the microphone is live and
+ *      drives the level meter, so the UI reacts to an actual voice.
+ *   2. Web Speech API               -> turns that audio into text.
+ *
+ * The browser speech service is a remote dependency that can be blocked,
+ * rate-limited or simply silent. Every branch below ends in a specific,
+ * readable message, and typing is always one click away. There is no
+ * restart loop: three failed sessions stop the engine instead of hammering it.
  */
 
 const SpeechRecognitionClass = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -12,28 +18,61 @@ function speechSupported() {
 }
 
 const SPEECH_ERRORS = {
-  "not-allowed": "Microphone permission was denied. Allow the microphone in the address bar, or type the report instead.",
+  "not-allowed": "Microphone permission was denied. Allow it in the address bar, then try again — or type the report.",
   "service-not-allowed": "The browser blocked its speech service. Type the report instead.",
-  "audio-capture": "No microphone was found. Plug one in, or type the report instead.",
-  "no-speech": "No speech was detected. Try again, a little closer to the microphone.",
-  network: "The speech service could not be reached. Check the connection, or type the report instead.",
-  "language-not-supported": "This browser's speech service does not support the selected language. Type the report, or switch language.",
+  "audio-capture": "No microphone was found. Plug one in, or type the report.",
+  "no-speech": "I could not hear any speech. Move closer to the microphone and try again.",
+  network: "The browser's speech service could not be reached. Check the connection, or type the report.",
+  "language-not-supported": "This browser cannot recognise the selected language. Switch language, or type the report.",
+  "bad-grammar": "The speech service rejected the request. Try again, or type the report.",
   aborted: "Recording stopped.",
+};
+
+const MIC_ERRORS = {
+  NotAllowedError: "Microphone permission was denied. Allow it in the address bar, then try again — or type the report.",
+  PermissionDeniedError: "Microphone permission was denied. Allow it in the address bar, then try again — or type the report.",
+  NotFoundError: "This device has no microphone. Type the report instead.",
+  DevicesNotFoundError: "This device has no microphone. Type the report instead.",
+  NotReadableError: "The microphone is busy in another app. Close it and try again, or type the report.",
+  TrackStartError: "The microphone is busy in another app. Close it and try again, or type the report.",
+  OverconstrainedError: "The microphone does not support the requested audio settings. Type the report instead.",
 };
 
 function speechErrorMessage(code) {
   return SPEECH_ERRORS[code] || `Speech recognition stopped (${code}). You can type the report instead.`;
 }
 
+function micErrorMessage(error) {
+  return MIC_ERRORS[error.name] || `The microphone could not be opened (${error.name || "unknown"}). Type the report instead.`;
+}
+
+function withTimeout(promise, ms, message) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
+  ]);
+}
+
 class VoiceRecorder {
-  constructor({ lang, onTranscript, onState, onError }) {
+  constructor({ lang, onTranscript, onState, onError, onLevel }) {
     this.lang = lang;
     this.onTranscript = onTranscript;
     this.onState = onState;
     this.onError = onError;
+    this.onLevel = onLevel || (() => {});
     this.recognition = null;
+    this.stream = null;
+    this.audioContext = null;
+    this.analyser = null;
+    this.meterFrame = null;
     this.active = false;
+    this.starting = false;
     this.finalText = "";
+    this.failedSessions = 0;
+    this.heardSpeech = false;
+    this.startupTimer = null;
+    this.silenceTimer = null;
+    this.restartTimer = null;
   }
 
   setLanguage(lang) {
@@ -41,12 +80,133 @@ class VoiceRecorder {
     if (this.recognition) this.recognition.lang = lang;
   }
 
-  start() {
-    if (!speechSupported()) {
-      this.onError("Voice input is not supported in this browser. Type the report instead.");
+  /* ---------- microphone ---------- */
+
+  async openMicrophone() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const error = new Error("no media devices");
+      error.name = "NotFoundError";
+      throw error;
+    }
+
+    // A blocked permission never resolves getUserMedia in some Chromium
+    // builds; fail immediately instead of waiting for the timeout.
+    if (navigator.permissions && navigator.permissions.query) {
+      try {
+        const status = await navigator.permissions.query({ name: "microphone" });
+        if (status.state === "denied") {
+          const error = new Error("permission denied");
+          error.name = "NotAllowedError";
+          throw error;
+        }
+      } catch (error) {
+        if (error.name === "NotAllowedError") throw error;
+        /* unsupported name: fall through to getUserMedia */
+      }
+    }
+
+    const stream = await withTimeout(
+      navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      }),
+      6000,
+      "The microphone did not open in time. Check the permission prompt and try again."
+    );
+    this.stream = stream;
+    this.startMeter();
+    return stream;
+  }
+
+  startMeter() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    try {
+      this.audioContext = new AudioContextClass();
+      const source = this.audioContext.createMediaStreamSource(this.stream);
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 512;
+      this.analyser.smoothingTimeConstant = 0.75;
+      source.connect(this.analyser);
+      const data = new Uint8Array(this.analyser.frequencyBinCount);
+
+      let lastEmit = 0;
+      const tick = (timestamp) => {
+        if (!this.analyser) return;
+        this.analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          const centred = (data[i] - 128) / 128;
+          sum += centred * centred;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        // Speech sits well above the noise floor; 0.16 is a loud syllable.
+        const level = Math.min(1, rms / 0.16);
+        if (timestamp - lastEmit > 55) {
+          lastEmit = timestamp;
+          this.onLevel(level);
+        }
+        if (level > 0.12) {
+          this.heardSpeech = true;
+          clearTimeout(this.silenceTimer);
+          this.silenceTimer = null;
+        }
+        this.meterFrame = requestAnimationFrame(tick);
+      };
+      this.meterFrame = requestAnimationFrame(tick);
+    } catch (_) {
+      /* metering is a nicety; recognition still works without it */
+    }
+  }
+
+  stopMeter() {
+    if (this.meterFrame) cancelAnimationFrame(this.meterFrame);
+    this.meterFrame = null;
+    this.analyser = null;
+    if (this.audioContext) {
+      try {
+        this.audioContext.close();
+      } catch (_) {
+        /* already closed */
+      }
+      this.audioContext = null;
+    }
+    if (this.stream) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+    }
+    this.onLevel(0);
+  }
+
+  /* ---------- recognition ---------- */
+
+  async start() {
+    if (this.active || this.starting) return false;
+    this.starting = true;
+    this.finalText = "";
+    this.heardSpeech = false;
+    this.onState("starting");
+
+    try {
+      await this.openMicrophone();
+    } catch (error) {
+      this.starting = false;
+      this.onError(error.message.startsWith("The microphone did not open")
+        ? error.message
+        : micErrorMessage(error));
+      this.onState("blocked");
       return false;
     }
-    this.finalText = "";
+
+    if (!speechSupported()) {
+      this.starting = false;
+      this.onError(
+        "The microphone works, but this browser has no speech-to-text (Web Speech API). " +
+          "Use Chrome or Edge, or type the report — the audio meter on the left is live."
+      );
+      this.onState("meter-only");
+      return false;
+    }
+
     const recognition = new SpeechRecognitionClass();
     recognition.lang = this.lang;
     recognition.continuous = true;
@@ -54,7 +214,9 @@ class VoiceRecorder {
     recognition.maxAlternatives = 1;
 
     recognition.onstart = () => {
+      this.starting = false;
       this.active = true;
+      clearTimeout(this.startupTimer);
       this.onState("listening");
     };
 
@@ -64,56 +226,100 @@ class VoiceRecorder {
         const result = event.results[i];
         if (result.isFinal) {
           this.finalText = `${this.finalText} ${result[0].transcript}`.trim();
+          this.failedSessions = 0;
         } else {
           interim = `${interim} ${result[0].transcript}`.trim();
         }
       }
       const combined = `${this.finalText} ${interim}`.trim();
-      this.onTranscript(combined, interim.length > 0);
+      if (combined) this.onTranscript(combined, interim.length > 0);
     };
 
     recognition.onerror = (event) => {
       if (event.error === "aborted") return;
-      this.onError(speechErrorMessage(event.error));
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        this.active = false;
-        this.onState("blocked");
+      this.starting = false;
+      if (event.error === "no-speech") {
+        // Chrome fires this after a short quiet pause. Do not restart blindly.
+        this.failedSessions += 1;
+        this.onError(speechErrorMessage("no-speech"));
+        return;
       }
+      if (["not-allowed", "service-not-allowed", "audio-capture", "network", "language-not-supported"].includes(event.error)) {
+        this.failedSessions = 3;
+      }
+      this.onError(speechErrorMessage(event.error));
     };
 
     recognition.onend = () => {
-      if (this.active) {
-        // Chrome ends the session after a pause; keep listening until the user stops.
+      this.starting = false;
+      if (!this.active) {
+        this.onState("stopped");
+        return;
+      }
+      // Chrome closes the session after a pause. A bounded restart keeps the
+      // transcript flowing, but a failing service is never retried forever.
+      if (this.failedSessions >= 3) {
+        this.finish("blocked");
+        return;
+      }
+      clearTimeout(this.restartTimer);
+      this.restartTimer = setTimeout(() => {
+        if (!this.active) return;
         try {
           recognition.start();
-          return;
         } catch (_) {
-          this.active = false;
+          this.finish("stopped");
         }
-      }
-      this.onState("stopped");
+      }, 350);
     };
 
     try {
       recognition.start();
     } catch (error) {
-      this.onError("Could not start the microphone. Stop and try again, or type the report.");
+      this.starting = false;
+      this.onError("Could not start speech recognition. Try again, or type the report.");
+      this.stopMeter();
+      this.onState("blocked");
       return false;
     }
     this.recognition = recognition;
+
+    // The speech service occasionally never answers at all. Say so instead of
+    // leaving a spinner spinning.
+    clearTimeout(this.startupTimer);
+    this.startupTimer = setTimeout(() => {
+      if (!this.active) {
+        this.onError(
+          "Speech recognition did not answer. The service may be blocked on this network — type the report, or try again."
+        );
+        this.finish("blocked");
+      }
+    }, 5000);
+
     return true;
   }
 
-  stop() {
+  finish(state) {
     this.active = false;
+    this.starting = false;
+    clearTimeout(this.startupTimer);
+    clearTimeout(this.restartTimer);
+    clearTimeout(this.silenceTimer);
     if (this.recognition) {
       try {
-        this.recognition.stop();
+        this.recognition.abort();
       } catch (_) {
-        /* already stopped */
+        /* already gone */
       }
       this.recognition = null;
     }
-    this.onState("stopped");
+    this.stopMeter();
+    this.onState(state);
+  }
+
+  stop() {
+    const heard = Boolean(this.finalText.trim()) || this.heardSpeech;
+    this.finish("stopped");
+    return heard;
   }
 }

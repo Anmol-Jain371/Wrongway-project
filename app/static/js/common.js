@@ -27,6 +27,9 @@ const LANGUAGE_LABELS = {
   "en-IN": "English",
   "kn-IN": "Kannada",
   "hi-IN": "Hindi",
+  "ta-IN": "Tamil",
+  "te-IN": "Telugu",
+  "mr-IN": "Marathi",
 };
 
 const BAND_LABELS = {
@@ -116,6 +119,45 @@ function rememberLanguage(lang) {
     localStorage.setItem(LANG_STORAGE_KEY, lang);
   } catch (_) {
     /* storage may be blocked; the choice still applies this session */
+  }
+}
+
+const VOTER_KEY = "wrongway.voter";
+
+/* A random per-browser token so one device cannot inflate witness counts. */
+function voterToken() {
+  try {
+    let token = localStorage.getItem(VOTER_KEY);
+    if (!token) {
+      token = Array.from(crypto.getRandomValues(new Uint8Array(12)))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+      localStorage.setItem(VOTER_KEY, token);
+    }
+    return token;
+  } catch (_) {
+    return `device${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try {
+      return document.execCommand("copy");
+    } catch (error) {
+      return false;
+    } finally {
+      area.remove();
+    }
   }
 }
 

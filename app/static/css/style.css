@@ -595,35 +595,33 @@ select option { background: #0b1019; color: var(--text); }
 .mic.recording::before,
 .mic.recording::after { border-color: rgba(255, 59, 78, 0.6); animation-duration: 1.3s; }
 
-.wave { display: flex; align-items: center; gap: 4px; height: 26px; }
+/* Live level meter: bar heights follow the microphone, not a canned loop. */
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  --level: 0;
+}
 .wave span {
   width: 3px;
   border-radius: 3px;
-  height: 12px;
+  --f: 0.6;
+  height: calc(5px + var(--f) * 30px * var(--level));
   background: linear-gradient(180deg, var(--red), #ff8d7a);
-  animation: wavebeat 0.9s ease-in-out infinite;
-  animation-play-state: paused;
-  opacity: 0.32;
+  opacity: 0.35;
+  transition: height 70ms linear, opacity 200ms ease;
 }
-.wave span:nth-child(1) { height: 8px; }
-.wave span:nth-child(2) { height: 17px; }
-.wave span:nth-child(3) { height: 22px; }
-.wave span:nth-child(4) { height: 11px; }
-.wave span:nth-child(5) { height: 19px; }
-.wave span:nth-child(6) { height: 7px; }
-.wave span:nth-child(7) { height: 14px; }
-.wave span:nth-child(2) { animation-delay: 0.1s; }
-.wave span:nth-child(3) { animation-delay: 0.22s; }
-.wave span:nth-child(4) { animation-delay: 0.06s; }
-.wave span:nth-child(5) { animation-delay: 0.3s; }
-.wave span:nth-child(6) { animation-delay: 0.16s; }
-.wave span:nth-child(7) { animation-delay: 0.26s; }
-body.recording .wave span { animation-play-state: running; opacity: 1; }
-
-@keyframes wavebeat {
-  0%, 100% { height: 5px; }
-  50% { height: 24px; }
-}
+.wave span:nth-child(1) { --f: 0.42; }
+.wave span:nth-child(2) { --f: 0.78; }
+.wave span:nth-child(3) { --f: 1; }
+.wave span:nth-child(4) { --f: 0.55; }
+.wave span:nth-child(5) { --f: 0.9; }
+.wave span:nth-child(6) { --f: 0.36; }
+.wave span:nth-child(7) { --f: 0.66; }
+body.recording .wave span { opacity: 1; }
+.wave-caption { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+body.recording .wave-caption { color: #ff95a2; }
 
 .mic-status {
   text-align: center;
@@ -913,4 +911,119 @@ tbody tr:hover { background: rgba(255, 176, 36, 0.045); }
   .btn-row > .field,
   .btn-row > .btn { flex: 1 1 100%; }
   .row-between .btn-row { width: 100%; }
+}
+
+/* ---------- danger corridors ---------- */
+.corridor-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.7rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.corridor {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(6, 10, 17, 0.55);
+}
+.corridor-rank {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--amber);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.corridor-name { font-weight: 700; font-size: 0.94rem; }
+.corridor-meta { font-size: 0.74rem; color: var(--muted); margin: 0.12rem 0 0.32rem; }
+.corridor-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.corridor-bar > span {
+  display: block;
+  height: 100%;
+  width: var(--w);
+  background: linear-gradient(90deg, #ffb224, #ff3b4e);
+}
+.corridor-side { display: grid; gap: 0.3rem; justify-items: end; }
+.corridor-score {
+  font-weight: 800;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+.corridor-share { font-size: 0.66rem; padding: 0.28rem 0.5rem; white-space: nowrap; }
+
+/* ---------- risk clock ---------- */
+.clock { width: 100%; max-width: 300px; margin: 0.5rem auto 0; display: block; }
+.clock-ring { fill: none; stroke: rgba(255, 255, 255, 0.09); stroke-width: 1; stroke-dasharray: 2 6; }
+.clock-spoke { stroke: #ffb224; stroke-width: 6; stroke-linecap: round; opacity: 0.5; }
+.clock-spoke.is-peak { stroke: #ff3b4e; opacity: 0.95; }
+.clock-label { fill: var(--dim); font-size: 10px; font-family: ui-monospace, monospace; }
+.clock-total { fill: var(--text); font-size: 30px; font-weight: 800; }
+.clock-caption {
+  fill: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.clock-card { display: flex; flex-direction: column; }
+
+/* ---------- witness confirmation ---------- */
+.witness-btn {
+  margin-top: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid rgba(255, 176, 36, 0.45);
+  background: rgba(255, 176, 36, 0.08);
+  color: var(--amber);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.3rem 0.55rem;
+  border-radius: 999px;
+  cursor: pointer;
+  text-transform: uppercase;
+}
+.witness-btn:hover { background: rgba(255, 176, 36, 0.18); }
+.witness-btn:disabled { opacity: 0.7; cursor: progress; }
+.witness-btn.is-confirmed {
+  border-color: var(--mint);
+  color: var(--mint);
+  background: rgba(53, 208, 165, 0.12);
+}
+
+/* A hotspot card carries text plus an action; stacking keeps it readable
+   at every width instead of squeezing the button beside the coordinates. */
+.hotspot-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+.hotspot-item > span { width: 100%; }
+.hotspot-item small { display: block; margin: 0.18rem 0 0.1rem; }
+.hotspot-item > .mono { opacity: 0.7; }
+.hotspot-item .witness-btn { align-self: flex-start; }
+.clock-card { justify-content: center; }
+
+@media (max-width: 560px) {
+  .corridor {
+    grid-template-columns: 22px 1fr;
+    row-gap: 0.5rem;
+  }
+  .corridor-side {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+  }
 }

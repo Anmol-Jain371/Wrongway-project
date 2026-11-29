@@ -42,6 +42,15 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "उल्टी दिशा",
             "विपरीत दिशा",
             "एक तरफ",
+            "எதிர் திசை",
+            "தவறான திசை",
+            "எதிரே",
+            "ఎదురు దిశ",
+            "తప్పు దిశ",
+            "ఎదురుగా",
+            "चुकीच्या दिशेने",
+            "विरुद्ध दिशेने",
+            "उलट्या दिशेने",
         ],
     ),
     (
@@ -54,6 +63,9 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "ಪಾರ್ಕಿಂಗ್",
             "गलत पार्किंग",
             "नो पार्किंग",
+            "பார்க்கிங்",
+            "పార్కింగ్",
+            "पार्किंग",
         ],
     ),
     (
@@ -74,6 +86,11 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "लाल बत्ती",
             "सिग्नल",
             "रेड लाइट",
+            "சிக்னல்",
+            "சிவப்பு விளக்கு",
+            "సిగ్నల్",
+            "ఎరుపు దీపం",
+            "लाल दिवा",
         ],
     ),
     (
@@ -90,6 +107,12 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "तेज़",
             "रैश",
             "ओवरटेक",
+            "வேகமாக",
+            "அபாயகரமான",
+            "వేగంగా",
+            "ప్రమాదకర",
+            "वेगाने",
+            "धोकादायक",
         ],
     ),
 ]
@@ -97,11 +120,16 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
 VEHICLE_KEYWORDS: list[tuple[str, list[str]]] = [
     ("two_wheeler", ["bike", "bikes", "motorcycle", "motorcycles", "scooter", "scooters",
                      "two wheeler", "two-wheeler", "two wheelers", "ಬೈಕ್", "ಬೈಕು", "ಸ್ಕೂಟರ್",
-                     "गाली", "बाइक", "स्कूटर", "दोपहिया", "मोटरसाइकिल"]),
-    ("car", ["car", "cars", "taxi", "jeep", "ಕಾರ್", "ಕಾರು", "कार", "टैक्सी"]),
-    ("auto", ["auto", "autos", "autorickshaw", "rickshaw", "ಆಟೋ", "ಆಟೋ ರಿಕ್ಷಾ", "ऑटो", "रिक्शा"]),
-    ("bus", ["bus", "buses", "ಬಸ್", "बस"]),
-    ("truck", ["truck", "trucks", "lorry", "lorries", "ಟ್ರಕ್", "ಟ್ರಕ್ಮ್", "ट्रक", "लॉरी"]),
+                     "गाड़ी", "बाइक", "स्कूटर", "दोपहिया", "मोटरसाइकिल",
+                     "பைக்", "இருசக்கர", "ஸ்கூட்டர்", "బైక్", "ద్విచక్ర", "స్కూటర్",
+                     "दुचाकी", "बाईक", "स्कूटर"]),
+    ("car", ["car", "cars", "taxi", "jeep", "ಕಾರ್", "ಕಾರು", "कार", "टैक्सी",
+             "கார்", "டாக்ஸி", "కారు", "టాక్సీ", "टॅक्सी"]),
+    ("auto", ["auto", "autos", "autorickshaw", "rickshaw", "ಆಟೋ", "ಆಟೋ ರಿಕ್ಷಾ", "ऑटो", "रिक्शा",
+              "ஆட்டோ", "ఆటో", "ऑटो", "रिक्षा"]),
+    ("bus", ["bus", "buses", "ಬಸ್", "बस", "பஸ்", "బస్సు", "बस"]),
+    ("truck", ["truck", "trucks", "lorry", "lorries", "ಟ್ರಕ್", "ಟ್ರಕ್ಮ್", "ट्रक", "लॉरी",
+               "லாரி", "டிரக்", "లారీ", "ట్రక్"]),
 ]
 
 _LOCATION_PATTERNS = [
@@ -112,6 +140,9 @@ _LOCATION_PATTERNS = [
 _LOCATION_MARKERS = (
     "ಹತ್ತಿರ", "ಬಳಿ", "ಸಮೀಪ", "ಎದುರು",
     "के पास", "के सामने", "के नज़दीक", "के करीब", "नज़दीक",
+    "அருகில்", "பக்கத்தில்", "எதிரில்",
+    "దగ్గర", "వద్ద", "ఎదురుగా",
+    "जवळ", "समोर", "पुढे",
 )
 
 # A location phrase usually ends where the next clause starts.
@@ -122,8 +153,19 @@ _TRAILING_NOISE = re.compile(
 )
 
 
+def _is_indic(text: str) -> bool:
+    """Devanagari, Tamil, Telugu or Kannada — matched as substrings, no word bounds."""
+    return any(
+        "\u0900" <= ch <= "\u097F"
+        or "\u0B80" <= ch <= "\u0BFF"
+        or "\u0C00" <= ch <= "\u0C7F"
+        or "\u0C80" <= ch <= "\u0CFF"
+        for ch in text
+    )
+
+
 def _latin_hit(text: str, keyword: str) -> bool:
-    if any("\u0900" <= ch <= "\u097F" or "\u0C80" <= ch <= "\u0CFF" for ch in keyword):
+    if _is_indic(keyword):
         return keyword in text
     return re.search(rf"\b{re.escape(keyword)}\b", text, re.I) is not None
 
@@ -135,8 +177,21 @@ def extract_category(text: str) -> str:
     return "other"
 
 
+# "near the bus stop" is a landmark, not a bus. Strip these before reading vehicles.
+_LANDMARK_NOISE = re.compile(
+    r"\b(?:bus\s+(?:stop|stand|bay|depot)|auto\s+stand|taxi\s+stand|car\s+park(?:ing)?|"
+    r"bike\s+parking|two[- ]wheeler\s+parking|lorry\s+stand|truck\s+stand)\b"
+    # The same landmarks in Kannada, Hindi, Marathi, Telugu and Tamil.
+    r"|ಬಸ್\s*ನಿಲ್ದಾಣ|ಬಸ್\s*ಸ್ಟಾಪ್|ऑಟೋ\s*ಸ್ಟ್ಯಾಂಡ್"
+    r"|बस\s*स्टॉप|बस\s*स्टैंड|बस\s*स्थानक|ऑटो\s*स्टैंड|ऑटो\s*स्टँड"
+    r"|బస్\s*స్టాప్|ఆటో\s*స్టాండ్|பஸ்\s*நிலையம்|ஆட்டோ\s*நிலையம்",
+    re.I,
+)
+
+
 def extract_vehicles(text: str) -> list[str]:
-    found = [name for name, keywords in VEHICLE_KEYWORDS if any(_latin_hit(text, kw) for kw in keywords)]
+    cleaned = _LANDMARK_NOISE.sub(" ", text)
+    found = [name for name, keywords in VEHICLE_KEYWORDS if any(_latin_hit(cleaned, kw) for kw in keywords)]
     return found or ["unknown"]
 
 

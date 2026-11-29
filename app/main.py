@@ -33,9 +33,22 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+class LiveStaticFiles(StaticFiles):
+    """Serve assets with revalidation so an edited file always shows up.
+
+    Without this, a browser can keep an old report.js after the file changed,
+    which looks exactly like a broken feature during a demo.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+
 app.include_router(reports.router)
 app.include_router(analytics.router)
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/static", LiveStaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/api/health")
@@ -44,7 +57,11 @@ def health() -> dict:
 
 
 def _page(name: str) -> FileResponse:
-    return FileResponse(STATIC_DIR / name, media_type="text/html")
+    return FileResponse(
+        STATIC_DIR / name,
+        media_type="text/html",
+        headers={"Cache-Control": "no-cache, must-revalidate"},
+    )
 
 
 @app.get("/", include_in_schema=False)
