@@ -3,11 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#05070b" />
   <title>Traffic intelligence · WRONGWAY</title>
   <link rel="stylesheet" href="/static/css/style.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 </head>
 <body>
+  <div class="ambient" aria-hidden="true">
+    <div class="road"></div>
+    <div class="grain"></div>
+    <div class="spotlight"></div>
+  </div>
+  <div class="scroll-line" aria-hidden="true"></div>
+
   <div class="safety-banner">
     Report only after stopping safely — or ask a passenger to report. Never use this while driving.
   </div>
@@ -16,27 +24,38 @@
     <nav class="nav">
       <a class="brand" href="/"><span class="mark">W</span> WRONGWAY</a>
       <div class="nav-links">
-        <a data-nav href="/">Home</a>
-        <a data-nav href="/report">Report</a>
-        <a data-nav href="/dashboard">Dashboard</a>
-        <a data-nav href="/history">History</a>
+        <a data-nav data-n="01" href="/">Home</a>
+        <a data-nav data-n="02" href="/report">Report</a>
+        <a data-nav data-n="03" href="/dashboard">Dashboard</a>
+        <a data-nav data-n="04" href="/history">History</a>
       </div>
     </nav>
 
     <main class="page">
-      <h1 style="font-size: clamp(1.7rem, 4vw, 2.4rem);">Traffic intelligence</h1>
-      <p>Built from saved reports only. A single report is never shown as a confirmed problem.</p>
-      <p class="hint" id="sample-note">Loading…</p>
+      <section class="hero hero--compact hero--junction">
+        <div class="hero-top">
+          <span>Traffic intelligence</span>
+          <span id="load-note">Loading…</span>
+        </div>
+        <div class="hero-inner">
+          <div class="eyebrow">Step 03 · Saved reports only</div>
+          <h1>Traffic intelligence</h1>
+          <p class="lead">
+            Every marker is a stored row. A single report is never shown as a confirmed problem.
+          </p>
+          <p class="hint" id="sample-note" style="margin-bottom: 0;">Loading…</p>
+        </div>
+      </section>
 
-      <section class="grid grid-4">
+      <section class="grid grid-4 stats-grid reveal">
         <div class="card stat"><div class="value" id="stat-total">–</div><div class="label">Reports</div></div>
         <div class="card stat"><div class="value" id="stat-hotspots">–</div><div class="label">Hotspots</div></div>
         <div class="card stat"><div class="value" id="stat-corroborated">–</div><div class="label">Corroborated</div></div>
         <div class="card stat"><div class="value" id="stat-unverified">–</div><div class="label">Unverified</div></div>
       </section>
 
-      <div class="row-between section" style="margin-bottom: 0.8rem;">
-        <div class="btn-row">
+      <div class="row-between section" style="margin-bottom: 0.9rem;">
+        <div class="btn-row" style="align-items: flex-end;">
           <div class="field" style="margin-bottom: 0;">
             <label for="filter-status">Status</label>
             <select id="filter-status">
@@ -59,15 +78,14 @@
           </div>
           <button class="btn" id="btn-refresh" type="button" style="align-self: flex-end;">Refresh</button>
         </div>
-        <span class="hint" id="load-note">Loading…</span>
       </div>
 
-      <section class="grid" style="grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);">
-        <div class="card" style="padding: 0.6rem;">
+      <section class="grid reveal" style="grid-template-columns: minmax(0, 2fr) minmax(270px, 1fr);">
+        <div class="card" style="padding: 0.65rem;">
           <div class="map map-lg" id="map"></div>
-          <p class="hint" style="margin: 0.6rem 0 0.2rem;">
-            Markers: grey unverified · <span style="color: #35d0a5;">green corroborated</span> ·
-            <span style="color: #f5c062;">amber possible duplicate</span>. Amber circles are hotspots
+          <p class="hint" style="margin: 0.65rem 0 0.15rem;">
+            Markers: grey unverified · <span style="color: #2fe0a8;">green corroborated</span> ·
+            <span style="color: #ffcf6b;">amber possible duplicate</span>. Amber circles are hotspots
             (DBSCAN, 150 m radius, minimum 2 reports).
           </p>
         </div>
@@ -80,12 +98,12 @@
         </div>
       </section>
 
-      <section class="section grid grid-2">
+      <section class="section grid grid-2 reveal">
         <div class="card">
           <h3>Reports by hour of day</h3>
           <p class="hint">From each saved report's timestamp.</p>
           <svg class="chart" id="chart" viewBox="0 0 520 200" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Bar chart of reports per hour"></svg>
-          <div id="band-list" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.6rem;"></div>
+          <div id="band-list" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.7rem;"></div>
         </div>
         <div class="card">
           <h3>Category breakdown</h3>
@@ -100,14 +118,15 @@
       </section>
 
       <p class="footer">
-        Clustering parameters: haversine distance, eps = 150 m, minimum 2 reports. Duplicate rule: ≤ 300 m,
-        same category, within 60 minutes, ≥ 50% text similarity.
+        Clustering parameters: haversine distance, eps = 150 m, minimum 2 reports. Duplicate rule:
+        ≤ 300 m, same category, within 60 minutes, ≥ 50% text similarity.
       </p>
     </main>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/static/js/common.js"></script>
+  <script src="/static/js/motion.js"></script>
   <script src="/static/js/dashboard.js"></script>
 </body>
 </html>

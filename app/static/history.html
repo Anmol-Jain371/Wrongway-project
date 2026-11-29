@@ -3,10 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#05070b" />
   <title>Report history · WRONGWAY</title>
   <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
+  <div class="ambient" aria-hidden="true">
+    <div class="road"></div>
+    <div class="grain"></div>
+    <div class="spotlight"></div>
+  </div>
+  <div class="scroll-line" aria-hidden="true"></div>
+
   <div class="safety-banner">
     Report only after stopping safely — or ask a passenger to report. Never use this while driving.
   </div>
@@ -15,19 +23,22 @@
     <nav class="nav">
       <a class="brand" href="/"><span class="mark">W</span> WRONGWAY</a>
       <div class="nav-links">
-        <a data-nav href="/">Home</a>
-        <a data-nav href="/report">Report</a>
-        <a data-nav href="/dashboard">Dashboard</a>
-        <a data-nav href="/history">History</a>
+        <a data-nav data-n="01" href="/">Home</a>
+        <a data-nav data-n="02" href="/report">Report</a>
+        <a data-nav data-n="03" href="/dashboard">Dashboard</a>
+        <a data-nav data-n="04" href="/history">History</a>
       </div>
     </nav>
 
     <main class="page">
-      <h1 style="font-size: clamp(1.7rem, 4vw, 2.4rem);">Report history</h1>
-      <p>Every submitted report keeps its ID, time, location and verification status.</p>
+      <div class="page-head">
+        <div class="eyebrow">Step 04 · Archive</div>
+        <h1>Report history</h1>
+        <p>Every submitted report keeps its ID, time, location and verification status.</p>
+      </div>
 
-      <div class="row-between" style="margin-bottom: 1rem;">
-        <div class="btn-row">
+      <div class="row-between reveal" style="margin-bottom: 1rem;">
+        <div class="btn-row" style="align-items: flex-end;">
           <div class="field" style="margin-bottom: 0;">
             <label for="filter-status">Status</label>
             <select id="filter-status">
@@ -54,7 +65,7 @@
 
       <p class="error" id="history-note" role="alert"></p>
 
-      <div class="card table-scroll">
+      <div class="card table-scroll reveal" style="padding: 0.35rem 0.7rem;">
         <table>
           <thead>
             <tr>
@@ -74,13 +85,14 @@
 
       <p class="footer">
         Unverified means a citizen submitted it and nobody has confirmed it. Corroborated means an
-        independent report described the same place and time window. There is no official verification in
-        this prototype.
+        independent report described the same place and time window. There is no official
+        verification in this prototype.
       </p>
     </main>
   </div>
 
   <script src="/static/js/common.js"></script>
+  <script src="/static/js/motion.js"></script>
   <script src="/static/js/history.js"></script>
 </body>
 </html>

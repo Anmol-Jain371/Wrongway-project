@@ -3,11 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#05070b" />
   <title>Voice report · WRONGWAY</title>
   <link rel="stylesheet" href="/static/css/style.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 </head>
 <body>
+  <div class="ambient" aria-hidden="true">
+    <div class="road"></div>
+    <div class="grain"></div>
+    <div class="spotlight"></div>
+  </div>
+  <div class="scroll-line" aria-hidden="true"></div>
+
   <div class="safety-banner">
     Report only after stopping safely — or ask a passenger to report. Never use this while driving.
   </div>
@@ -16,55 +24,70 @@
     <nav class="nav">
       <a class="brand" href="/"><span class="mark">W</span> WRONGWAY</a>
       <div class="nav-links">
-        <a data-nav href="/">Home</a>
-        <a data-nav href="/report">Report</a>
-        <a data-nav href="/dashboard">Dashboard</a>
-        <a data-nav href="/history">History</a>
+        <a data-nav data-n="01" href="/">Home</a>
+        <a data-nav data-n="02" href="/report">Report</a>
+        <a data-nav data-n="03" href="/dashboard">Dashboard</a>
+        <a data-nav data-n="04" href="/history">History</a>
       </div>
     </nav>
 
     <main class="page">
-      <h1 style="font-size: clamp(1.7rem, 4vw, 2.4rem);">Report an incident</h1>
-      <p>Speak freely. You will review and correct everything before it is saved.</p>
+      <div class="page-head">
+        <div class="eyebrow">Step 02 · Voice report</div>
+        <h1>Report an incident</h1>
+        <p>Speak freely. You review and correct everything before it is saved.</p>
+      </div>
 
       <div class="steps">
-        <div class="step-pill active" id="pill-1">1 · Speak</div>
-        <div class="step-pill" id="pill-2">2 · Review</div>
-        <div class="step-pill" id="pill-3">3 · Confirm</div>
-        <div class="step-pill" id="pill-4">4 · Saved</div>
+        <div class="step-pill active" id="pill-1">01 Speak</div>
+        <div class="step-pill" id="pill-2">02 Review</div>
+        <div class="step-pill" id="pill-3">03 Confirm</div>
+        <div class="step-pill" id="pill-4">04 Saved</div>
       </div>
 
       <!-- STEP 1 -->
       <section class="card panel active" id="panel-1">
-        <div class="field">
-          <label for="lang-select">Spoken language</label>
-          <select id="lang-select">
-            <option value="en-IN">English (en-IN)</option>
-            <option value="kn-IN">Kannada (kn-IN)</option>
-            <option value="hi-IN">Hindi (hi-IN)</option>
-          </select>
-          <span class="hint" id="lang-note">
-            Recognition quality depends on the browser's speech service. You can always edit the text.
-          </span>
+        <div class="grid grid-2" style="gap: 1rem; margin-bottom: 0.6rem;">
+          <div class="field" style="margin: 0;">
+            <label for="lang-select">Spoken language</label>
+            <select id="lang-select">
+              <option value="en-IN">English · en-IN</option>
+              <option value="kn-IN">ಕನ್ನಡ · kn-IN</option>
+              <option value="hi-IN">हिन्दी · hi-IN</option>
+            </select>
+          </div>
+          <div class="field" style="margin: 0;">
+            <label>What happens next</label>
+            <p class="hint" id="lang-note" style="margin: 0;">
+              Recognition quality depends on the browser's speech service. You can always edit the text.
+            </p>
+          </div>
         </div>
 
         <div class="mic-zone">
           <button class="mic" id="mic-btn" type="button" aria-label="Start or stop recording">
             <span id="mic-icon" aria-hidden="true">🎙</span>
           </button>
-          <div class="mic-status" id="mic-status" aria-live="polite">Press the microphone and describe what you saw.</div>
+          <div class="wave" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="mic-status" id="mic-status" aria-live="polite">
+            Press the microphone and describe what you saw.
+          </div>
         </div>
 
         <div class="callout warn" id="browser-note" hidden></div>
 
         <div class="field" style="margin-top: 1.2rem;">
-          <label for="transcript">Transcript (editable)</label>
+          <label for="transcript">Transcript — editable</label>
           <textarea id="transcript" placeholder="Example: There are two bikes coming from the wrong side near the main junction."></textarea>
           <span class="hint">Nothing is submitted yet. If the microphone is denied or noisy, type here instead.</span>
         </div>
 
         <div class="callout" id="example">
-          Try: “Two bikes came from the wrong side near the main junction.” · “ಸಿಲ್ಕ್ ಬೋರ್ಡ್ ಹತ್ತಿರ ಬೈಕ್ ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿದೆ.” · “बाइक गलत दिशा में आ रही थी.”
+          Try: “Two bikes came from the wrong side near the main junction.” ·
+          “ಸಿಲ್ಕ್ ಬೋರ್ಡ್ ಹತ್ತಿರ ಬೈಕ್ ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿದೆ.” ·
+          “बाइक गलत दिशा में आ रही थी।”
         </div>
 
         <p class="error" id="error-1" role="alert"></p>
@@ -107,7 +130,7 @@
         </div>
 
         <div class="field">
-          <label for="location-label">Location description (optional)</label>
+          <label for="location-label">Location description · optional</label>
           <input type="text" id="location-label" placeholder="e.g. main junction, near the flyover" />
         </div>
 
@@ -135,9 +158,9 @@
         <h2>Confirm your report</h2>
         <p class="hint">Is this what you witnessed?</p>
 
-        <div class="card" style="background: var(--bg-soft); box-shadow: none;">
+        <div class="card" style="background: rgba(4, 7, 12, 0.7); box-shadow: none;">
           <p id="confirm-text" style="color: var(--text); font-size: 1.02rem;"></p>
-          <table style="font-size: 0.9rem;">
+          <table style="font-size: 0.88rem;">
             <tbody>
               <tr><th scope="row">Category</th><td id="confirm-category"></td></tr>
               <tr><th scope="row">Vehicles</th><td id="confirm-vehicles"></td></tr>
@@ -163,7 +186,7 @@
         <h2>Report submitted</h2>
         <p class="hint">Saved to the database. The dashboard reads this record directly.</p>
 
-        <div class="card" style="background: var(--bg-soft); box-shadow: none;">
+        <div class="card" style="background: rgba(4, 7, 12, 0.7); box-shadow: none;">
           <div class="hint">Report ID</div>
           <div class="big-id mono" id="result-id">—</div>
           <div style="margin: 0.6rem 0;">
@@ -183,14 +206,15 @@
       </section>
 
       <p class="footer">
-        Voice input uses the browser's Web Speech API. If it is unavailable or inaccurate, the transcript is
-        editable and a typed report is equally valid.
+        Voice input uses the browser's Web Speech API. If it is unavailable or inaccurate, the
+        transcript is editable and a typed report is equally valid.
       </p>
     </main>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/static/js/common.js"></script>
+  <script src="/static/js/motion.js"></script>
   <script src="/static/js/voice.js"></script>
   <script src="/static/js/report.js"></script>
 </body>
