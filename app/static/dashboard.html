@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#05070b" />
   <title>Traffic intelligence · WRONGWAY</title>
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <!-- Leaflet first: our overrides for the map container must win. -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -80,7 +81,7 @@
         </div>
       </div>
 
-      <section class="grid reveal" style="grid-template-columns: minmax(0, 2fr) minmax(270px, 1fr);">
+      <section class="grid dash-split reveal">
         <div class="card" style="padding: 0.65rem;">
           <div class="map map-lg" id="map"></div>
           <p class="hint" style="margin: 0.65rem 0 0.15rem;">
@@ -89,7 +90,7 @@
             (DBSCAN, 150 m radius, minimum 2 reports).
           </p>
         </div>
-        <div class="card">
+        <div class="card hotspots-card">
           <h3>Hotspots</h3>
           <p class="hint" style="margin-bottom: 0.7rem;">Click one to zoom the map.</p>
           <ul class="list" id="hotspot-list">

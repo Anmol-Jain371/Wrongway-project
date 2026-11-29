@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#05070b" />
   <title>Voice report · WRONGWAY</title>
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <!-- Leaflet first: our overrides for the map container must win. -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -64,30 +65,34 @@
           </div>
         </div>
 
-        <div class="mic-zone">
-          <button class="mic" id="mic-btn" type="button" aria-label="Start or stop recording">
-            <span id="mic-icon" aria-hidden="true">🎙</span>
-          </button>
-          <div class="wave" aria-hidden="true">
-            <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <div class="record-grid">
+          <div class="mic-zone">
+            <button class="mic" id="mic-btn" type="button" aria-label="Start or stop recording">
+              <span id="mic-icon" aria-hidden="true">🎙</span>
+            </button>
+            <div class="wave" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="mic-status" id="mic-status" aria-live="polite">
+              Press the microphone and describe what you saw.
+            </div>
           </div>
-          <div class="mic-status" id="mic-status" aria-live="polite">
-            Press the microphone and describe what you saw.
+
+          <div>
+            <div class="callout warn" id="browser-note" hidden></div>
+
+            <div class="field" style="margin-bottom: 0.7rem;">
+              <label for="transcript">Transcript — editable</label>
+              <textarea id="transcript" style="min-height: 150px;" placeholder="Example: There are two bikes coming from the wrong side near the main junction."></textarea>
+              <span class="hint">Nothing is submitted yet. If the microphone is denied or noisy, type here instead.</span>
+            </div>
+
+            <div class="callout" id="example">
+              Try: “Two bikes came from the wrong side near the main junction.” ·
+              “ಸಿಲ್ಕ್ ಬೋರ್ಡ್ ಹತ್ತಿರ ಬೈಕ್ ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿದೆ.” ·
+              “बाइक गलत दिशा में आ रही थी।”
+            </div>
           </div>
-        </div>
-
-        <div class="callout warn" id="browser-note" hidden></div>
-
-        <div class="field" style="margin-top: 1.2rem;">
-          <label for="transcript">Transcript — editable</label>
-          <textarea id="transcript" placeholder="Example: There are two bikes coming from the wrong side near the main junction."></textarea>
-          <span class="hint">Nothing is submitted yet. If the microphone is denied or noisy, type here instead.</span>
-        </div>
-
-        <div class="callout" id="example">
-          Try: “Two bikes came from the wrong side near the main junction.” ·
-          “ಸಿಲ್ಕ್ ಬೋರ್ಡ್ ಹತ್ತಿರ ಬೈಕ್ ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿದೆ.” ·
-          “बाइक गलत दिशा में आ रही थी।”
         </div>
 
         <p class="error" id="error-1" role="alert"></p>

@@ -450,7 +450,14 @@ p { margin: 0 0 0.9rem; color: var(--muted); }
 }
 .btn:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.07); }
 .btn:active { transform: translateY(0); }
-.btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+/* Locked state reads as neutral, not as a muddy brown primary button. */
+.btn-primary:disabled {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: var(--line-strong);
+  color: var(--dim);
+  box-shadow: none;
+}
 
 .btn-primary {
   border-color: #ffd27a;
@@ -592,12 +599,19 @@ select option { background: #0b1019; color: var(--text); }
 .wave span {
   width: 3px;
   border-radius: 3px;
-  height: 6px;
+  height: 12px;
   background: linear-gradient(180deg, var(--red), #ff8d7a);
   animation: wavebeat 0.9s ease-in-out infinite;
   animation-play-state: paused;
-  opacity: 0.5;
+  opacity: 0.32;
 }
+.wave span:nth-child(1) { height: 8px; }
+.wave span:nth-child(2) { height: 17px; }
+.wave span:nth-child(3) { height: 22px; }
+.wave span:nth-child(4) { height: 11px; }
+.wave span:nth-child(5) { height: 19px; }
+.wave span:nth-child(6) { height: 7px; }
+.wave span:nth-child(7) { height: 14px; }
 .wave span:nth-child(2) { animation-delay: 0.1s; }
 .wave span:nth-child(3) { animation-delay: 0.22s; }
 .wave span:nth-child(4) { animation-delay: 0.06s; }
@@ -646,11 +660,13 @@ body.recording .wave span { animation-play-state: running; opacity: 1; }
 .step-pill.done { color: var(--mint); }
 
 .panel { display: none; }
-.panel.active { display: block; animation: panelIn 0.5s var(--ease) both; }
+.panel.active { display: block; animation: panelIn 0.45s var(--ease); }
 
+/* Deliberately no opacity animation: a stalled or paused animation must
+   never leave the reporting form invisible. */
 @keyframes panelIn {
-  from { opacity: 0; transform: translateY(18px); filter: blur(5px); }
-  to { opacity: 1; transform: none; filter: none; }
+  from { transform: translateY(14px); filter: blur(4px); }
+  to { transform: none; filter: none; }
 }
 
 /* ---------- map ---------- */
@@ -664,7 +680,20 @@ body.recording .wave span { animation-play-state: running; opacity: 1; }
 .map-lg { height: 460px; }
 .leaflet-container { background: #0a0f18; font-family: var(--font); }
 .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.82) saturate(0.55) contrast(1.05);
+  /* Monochrome inversion reads as a clean night map. Hue-rotating the
+     greens and browns turned the roads into a muddy haze. */
+  filter: invert(1) grayscale(1) contrast(1.18) brightness(0.95);
+}
+.map { position: relative; }
+.map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 250; /* above tiles, below markers and popups */
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 50% 45%, transparent 42%, rgba(3, 6, 11, 0.55) 100%),
+    linear-gradient(180deg, rgba(255, 176, 36, 0.05), rgba(5, 7, 11, 0.12));
 }
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip { background: #101823; color: var(--text); box-shadow: 0 18px 40px -18px #000; }
@@ -685,12 +714,13 @@ body.recording .wave span { animation-play-state: running; opacity: 1; }
   opacity: 0.85;
   transform-box: fill-box;
   transform-origin: bottom;
-  animation: barRise 0.7s var(--ease) both;
+  animation: barRise 0.7s var(--ease);
 }
 .chart .bar:hover { opacity: 1; fill: var(--amber-hot); }
+/* Transform-only: bars must be visible even if the animation never advances. */
 @keyframes barRise {
-  from { transform: scaleY(0.05); opacity: 0; }
-  to { transform: scaleY(1); opacity: 0.85; }
+  from { transform: scaleY(0.08); }
+  to { transform: scaleY(1); }
 }
 .chart .axis { fill: var(--dim); font-size: 9px; font-family: var(--mono); }
 .chart .baseline { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; }
@@ -784,7 +814,7 @@ tbody tr:hover { background: rgba(255, 176, 36, 0.045); }
 /* ---------- compact banner hero ---------- */
 .hero--compact {
   min-height: auto;
-  padding: clamp(1.3rem, 3vw, 2.1rem);
+  padding: 3.3rem clamp(1.3rem, 3vw, 2.1rem) clamp(1.3rem, 3vw, 2.1rem);
   margin-bottom: 1.4rem;
 }
 .hero--compact h1 { font-size: clamp(1.7rem, 4.2vw, 2.6rem); }
@@ -796,13 +826,13 @@ tbody tr:hover { background: rgba(255, 176, 36, 0.045); }
 }
 
 /* ---------- reveal ---------- */
+/* Transform-only on purpose: content must stay readable even if the tab is
+   backgrounded and the transition never advances. */
 .reveal {
-  opacity: 0;
-  transform: translateY(26px) scale(0.995);
-  filter: blur(6px);
-  transition: opacity 0.8s var(--ease), transform 0.8s var(--ease), filter 0.8s var(--ease);
+  transform: translateY(22px);
+  transition: transform 0.7s var(--ease);
 }
-.reveal.is-in { opacity: 1; transform: none; filter: none; }
+.reveal.is-in { transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -814,13 +844,44 @@ tbody tr:hover { background: rgba(255, 176, 36, 0.045); }
   html { scroll-behavior: auto; }
 }
 
+/* ---------- composition helpers ---------- */
+.record-grid {
+  display: grid;
+  grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+  margin-top: 1rem;
+}
+.record-grid .mic-zone { padding: 1.4rem 0 0.6rem; }
+.record-grid .callout { margin-bottom: 0.9rem; }
+
+.dash-split {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+}
+.hotspots-card .list { max-height: 438px; overflow-y: auto; padding-right: 0.2rem; }
+.hotspots-card .list::-webkit-scrollbar { width: 6px; }
+.hotspots-card .list::-webkit-scrollbar-thumb { background: #24314d; border-radius: 6px; }
+.list-item > span { min-width: 0; }
+.list-item .coord { flex: 0 0 auto; font-size: 0.78rem; }
+
+@media (max-width: 860px) {
+  .record-grid { grid-template-columns: 1fr; }
+  .dash-split { grid-template-columns: 1fr; }
+  .hotspots-card .list { max-height: none; }
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 720px) {
   .hero { min-height: 74vh; border-radius: 20px; }
   .hero--compact { min-height: auto; }
   .hero--compact h1 { font-size: clamp(1.6rem, 7vw, 2.2rem); }
   .hero h1 { font-size: clamp(2.6rem, 16vw, 4rem); }
+  /* Higher specificity: the compact banner must not inherit the giant hero size. */
+  .hero.hero--compact h1 { font-size: clamp(1.55rem, 6.6vw, 2.05rem); }
   .hero-top { font-size: 0.58rem; }
+  .hero-top span:last-child { display: none; }
   .stats-grid { grid-template-columns: repeat(2, 1fr) !important; }
   .map { height: 280px; }
   .map-lg { height: 340px; }
@@ -829,4 +890,27 @@ tbody tr:hover { background: rgba(255, 176, 36, 0.045); }
   .steps { border-radius: 14px; flex-wrap: wrap; }
   .step-pill { flex: 1 1 48%; border-bottom: 1px solid var(--line); }
   .table-scroll { max-height: none; }
+  .list-item { flex-wrap: wrap; }
+  .list-item .coord { width: 100%; }
+}
+
+@media (max-width: 560px) {
+  .nav {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.8rem 0;
+  }
+  .nav-links {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-links a { flex: 0 0 auto; }
+  .btn-row > .field,
+  .btn-row > .btn { flex: 1 1 100%; }
+  .row-between .btn-row { width: 100%; }
 }

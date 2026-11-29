@@ -38,12 +38,24 @@ function renderHotspots(payload) {
   }
   list.innerHTML = "";
   payload.hotspots.forEach((spot) => {
+    // True geographic radius (150 m clusters are a few pixels at city zoom),
+    // plus an amber centroid node so the hotspot is still findable.
     L.circle([spot.lat, spot.lng], {
-      radius: Math.max(spot.radius_m, 70),
-      color: "#f5a524",
+      radius: Math.max(spot.radius_m, 85),
+      color: "#ffb224",
       weight: 2,
-      fillColor: "#f5a524",
-      fillOpacity: 0.14,
+      opacity: 0.95,
+      dashArray: "6 6",
+      fillColor: "#ffb224",
+      fillOpacity: 0.2,
+    }).addTo(hotspotLayer);
+
+    L.circleMarker([spot.lat, spot.lng], {
+      radius: 5,
+      color: "#05070b",
+      weight: 2,
+      fillColor: "#ffb224",
+      fillOpacity: 1,
     })
       .addTo(hotspotLayer)
       .bindPopup(
@@ -76,11 +88,11 @@ function renderReports(payload) {
     bounds.push([report.lat, report.lng]);
     const colour = STATUS_COLOURS[report.status] || "#93a3c0";
     L.circleMarker([report.lat, report.lng], {
-      radius: 7,
-      color: colour,
+      radius: 8,
+      color: "#05070b",
       weight: 2,
       fillColor: colour,
-      fillOpacity: 0.65,
+      fillOpacity: 0.9,
     })
       .addTo(reportLayer)
       .bindPopup(
