@@ -3,138 +3,139 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#05070b" />
-  <title>WRONGWAY · Speak. Report. Identify. Improve.</title>
+  <meta name="theme-color" content="#191c1f" />
+  <title>WRONGWAY · Wrong-way driving reports for Bengaluru</title>
   <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
-  <div class="ambient" aria-hidden="true">
-    <div class="road"></div>
-    <div class="grain"></div>
-    <div class="spotlight"></div>
+  <header class="masthead">
+    <div class="masthead-in">
+      <a class="brand" href="/"><span class="brand-mark">W</span><span class="brand-word">WRONGWAY</span></a>
+      <span class="brand-meta">Civic road-safety reporting · Bengaluru</span>
+      <nav class="nav-links" aria-label="Primary">
+        <a data-nav href="/">Overview</a>
+        <a data-nav href="/dashboard">Intelligence</a>
+        <a data-nav href="/history">History</a>
+        <a class="nav-report" href="/report">Report an incident</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="notice-bar">
+    <div class="notice-in">
+      <b>Safety</b>
+      <span>Report only after stopping safely, or ask a passenger to report. Never use this while driving.</span>
+    </div>
   </div>
-  <div class="scroll-line" aria-hidden="true"></div>
 
-  <div class="safety-banner">
-    Report only after stopping safely — or ask a passenger to report. Never use this while driving.
-  </div>
-
-  <div class="wrap">
-    <nav class="nav">
-      <a class="brand" href="/"><span class="mark">W</span> WRONGWAY</a>
-      <div class="nav-links">
-        <a data-nav data-n="01" href="/">Home</a>
-        <a data-nav data-n="02" href="/report">Report</a>
-        <a data-nav data-n="03" href="/dashboard">Dashboard</a>
-        <a data-nav data-n="04" href="/history">History</a>
-      </div>
-    </nav>
-
-    <main class="page">
-      <section class="hero">
-        <div class="hero-top">
-          <span>India · Wrong-way driving</span>
-          <span>Civic reporting / v2.0</span>
-        </div>
-
-        <div class="hero-inner">
-          <div class="tape" aria-hidden="true"></div>
-          <div class="eyebrow">Public infrastructure &amp; civic services</div>
-          <h1>
-            <span class="outline">Wrong</span>
-            <span class="solid">Way</span>
-          </h1>
-          <p class="lead">
-            Speak the incident in English, Kannada or Hindi. WRONGWAY turns your voice into a
-            structured report you confirm, then maps it against every other report at that spot.
-          </p>
-
-          <div class="grid grid-2" style="align-items: end; gap: 1.2rem;">
-            <div class="field" style="margin: 0;">
-              <label for="language">Spoken language</label>
-              <select id="language">
-                <option value="en-IN">English · en-IN</option>
-                <option value="kn-IN">ಕನ್ನಡ · kn-IN</option>
-                <option value="hi-IN">हिन्दी · hi-IN</option>
-              </select>
-              <span class="hint">Recognition runs in your browser. The transcript is always editable.</span>
-            </div>
-            <div class="btn-row" style="margin: 0;">
-              <a class="btn btn-primary btn-lg" id="start-report" href="/report">🎙 Speak a report</a>
-              <a class="btn btn-ghost" href="/dashboard">Dashboard →</a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div class="marquee" aria-hidden="true">
-        <div class="marquee-track">
-          <span>Wrong-way driving</span><span>Two-wheelers on one-way stretches</span>
-          <span>ಎದುರು ದಿಕ್ಕು</span><span>गलत दिशा</span><span>Speak · Confirm · Save</span>
-          <span>Hotspots from real reports</span><span>Never while driving</span>
-          <span>Wrong-way driving</span><span>Two-wheelers on one-way stretches</span>
-          <span>ಎದುರು ದಿಕ್ಕು</span><span>गलत दिशा</span><span>Speak · Confirm · Save</span>
-          <span>Hotspots from real reports</span><span>Never while driving</span>
-        </div>
+  <main class="shell">
+    <section class="lede">
+      <div>
+        <p class="kicker">Citizen reporting for Indian roads</p>
+        <h1>Wrong-way driving, reported in the voice you already use.</h1>
+        <p class="lede-text">
+          Speak the incident in English, Kannada or Hindi. WRONGWAY turns that speech into a
+          structured report you check and confirm, then compares it with every other report at
+          the same stretch of road.
+        </p>
+        <ul class="lede-points">
+          <li><b>01</b><span>Recording happens in your browser. Speech is transcribed by your browser's own speech service — no audio is uploaded to this application.</span></li>
+          <li><b>02</b><span>Nothing is saved until you read the transcript, set the location and press submit.</span></li>
+          <li><b>03</b><span>A citizen report stays <strong>unverified</strong>. It becomes corroborated only when an independent report describes the same place and hour.</span></li>
+        </ul>
       </div>
 
-      <section class="grid grid-3 stats-grid reveal">
-        <div class="card stat">
-          <div class="value" id="stat-total">–</div>
-          <div class="label">Reports saved</div>
-        </div>
-        <div class="card stat">
-          <div class="value" id="stat-hotspots">–</div>
-          <div class="label">Hotspots · 2+ reports</div>
-        </div>
-        <div class="card stat">
-          <div class="value" id="stat-duplicates">–</div>
-          <div class="label">Flagged duplicates</div>
-        </div>
-      </section>
+      <div class="report-call">
+        <a class="mic-launch" id="start-report" href="/report">
+          <span class="mic-glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"></path>
+            </svg>
+          </span>
+          <span class="mic-launch-label">Speak a report</span>
+          <span class="mic-launch-meta">About 40 seconds · English · ಕನ್ನಡ · हिन्दी</span>
+        </a>
 
-      <section class="section reveal">
-        <div class="section-head">
-          <h2>Recurring locations</h2>
-          <a href="/dashboard">Open traffic intelligence →</a>
+        <div class="field">
+          <label for="language">Spoken language</label>
+          <select id="language">
+            <option value="en-IN">English · en-IN</option>
+            <option value="kn-IN">ಕನ್ನಡ · kn-IN</option>
+            <option value="hi-IN">हिन्दी · hi-IN</option>
+          </select>
+          <p class="hint">Recognition quality depends on the browser. The transcript is always editable, and typing is an equal path.</p>
         </div>
-        <div class="card">
-          <ul class="list" id="hotspot-list">
-            <li class="list-item"><span>Loading hotspots…</span></li>
-          </ul>
-          <p class="hint" id="hotspot-note" style="margin: 0.9rem 0 0;">
-            A hotspot needs at least two citizen reports within 150 m. One report never marks an area.
-          </p>
-        </div>
-      </section>
+      </div>
+    </section>
 
-      <section class="section grid grid-3 reveal">
-        <div class="card">
-          <div class="eyebrow">Step 01</div>
-          <h3>Speak</h3>
-          <p class="muted">Microphone in your language, or type the report if voice is unavailable.</p>
-        </div>
-        <div class="card">
-          <div class="eyebrow">Step 02</div>
-          <h3>Confirm</h3>
-          <p class="muted">Check the transcript, category and map pin, then save. You get a report ID.</p>
-        </div>
-        <div class="card">
-          <div class="eyebrow">Step 03</div>
-          <h3>Improve</h3>
-          <p class="muted">Saved reports feed the hotspot map and time-of-day analysis.</p>
-        </div>
-      </section>
-
-      <p class="footer">
-        WRONGWAY prototype · Citizen submissions stay <strong>unverified</strong> until independently
-        corroborated. Not connected to any traffic authority.
+    <section class="ledger" aria-label="Saved report totals">
+      <div class="ledger-cell">
+        <span class="ledger-key">Reports saved</span>
+        <span class="ledger-value" id="stat-total">–</span>
+      </div>
+      <div class="ledger-cell">
+        <span class="ledger-key">Hotspots · two or more reports</span>
+        <span class="ledger-value" id="stat-hotspots">–</span>
+      </div>
+      <div class="ledger-cell">
+        <span class="ledger-key">Flagged duplicates</span>
+        <span class="ledger-value" id="stat-duplicates">–</span>
+      </div>
+      <p class="ledger-note" id="hotspot-note">
+        A hotspot needs at least two citizen reports within 150 m. One report never marks an area.
       </p>
-    </main>
-  </div>
+    </section>
+
+    <section class="band">
+      <div class="band-head">
+        <h2>Recurring locations</h2>
+        <a href="/dashboard">Open traffic intelligence →</a>
+      </div>
+      <ul class="list" id="hotspot-list">
+        <li class="list-item"><span>Loading hotspots…</span></li>
+      </ul>
+    </section>
+
+    <section class="band">
+      <div class="band-head">
+        <h2>How a report is made</h2>
+        <span class="band-note">No account, no app install</span>
+      </div>
+      <ol class="steps-list">
+        <li>
+          <span class="step-n">01</span>
+          <div>
+            <h3>Speak</h3>
+            <p>Microphone in your language, or type the report if voice is unavailable or noisy.</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-n">02</span>
+          <div>
+            <h3>Confirm</h3>
+            <p>Check the transcript, category and map pin, then save. You receive a report ID.</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-n">03</span>
+          <div>
+            <h3>Corroborate</h3>
+            <p>Saved reports feed the hotspot map. A second, independent witness is what raises confidence.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <p>
+      WRONGWAY prototype. Citizen submissions stay <strong>unverified</strong> until independently
+      corroborated. Not connected to any traffic authority, and not an official record.
+    </p>
+  </footer>
 
   <script src="/static/js/common.js"></script>
-  <script src="/static/js/motion.js"></script>
   <script src="/static/js/home.js"></script>
 </body>
 </html>

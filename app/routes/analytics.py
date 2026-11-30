@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import json
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query
 
 from ..database import db
 from ..services.corridor import build_corridors, normalise_label
 from ..services.forecast import build_forecast
-from ..services.hotspot import build_hotspots
-from ..services.timeutil import BANDS, band_counts, parse_iso
+from ..services.hotspot import build_hotspots, haversine_m
+from ..services.timeutil import BANDS, band_counts, hour_of_iso, parse_iso, tz_label
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -133,9 +134,9 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
     if corridor is None:
         raise HTTPException(status_code=404, detail="no reports for that place")
 
-    night = [row for row in members if parse_iso(row["created_at"]).hour in
+    night = [row for row in members if hour_of_iso(row["created_at"]) in
              list(range(20, 24)) + list(range(0, 6))]
-    hours = [parse_iso(row["created_at"]).hour for row in members]
+    hours = [hour_of_iso(row["created_at"]) for row in members]
     best_start, best_total = 0, -1
     for start in range(24):
         total = sum(1 for hour in hours if (hour - start) % 24 < 3)
@@ -224,7 +225,7 @@ def clock() -> dict:
         rows = _all_rows(conn)
     hours = [0] * 24
     for row in rows:
-        hours[parse_iso(row["created_at"]).hour] += 1
+        hours[hour_of_iso(row["created_at"])] += 1
 
     best_start, best_total = 0, -1
     for start in range(24):
@@ -235,6 +236,7 @@ def clock() -> dict:
     return {
         "total": len(rows),
         "hours": [{"hour": hour, "count": hours[hour]} for hour in range(24)],
+        "timezone": tz_label(),
         "peak": {
             "from": best_start,
             "to": (best_start + 2) % 24,
@@ -255,11 +257,175 @@ def by_hour() -> dict:
         rows = _all_rows(conn)
     hours = [0] * 24
     for row in rows:
-        hours[parse_iso(row["created_at"]).hour] += 1
+        hours[hour_of_iso(row["created_at"])] += 1
     return {
         "total": len(rows),
         "hours": [{"hour": hour, "count": hours[hour]} for hour in range(24)],
+        "timezone": tz_label(),
         "bands": [{"band": name, "from": start, "to": end,
-                   "count": band_counts([parse_iso(row["created_at"]).hour for row in rows])[name]}
+                   "count": band_counts([hour_of_iso(row["created_at"]) for row in rows])[name]}
                   for name, start, end in BANDS],
+    }
+
+
+@router.get("/map")
+def map_view(status: str = "all", category: str = "all") -> dict:
+    """Everything the map needs in one call: reports, hotspots and bounds."""
+    with db() as conn:
+        rows = _all_rows(conn)
+    if status and status != "all":
+        rows = [row for row in rows if row["status"] == status]
+    if category and category != "all":
+        rows = [row for row in rows if row["category"] == category]
+
+    reports = []
+    for row in rows:
+        try:
+            vehicles = json.loads(row.get("vehicles") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            vehicles = []
+        reports.append({
+            "public_id": row["public_id"],
+            "lat": row["lat"],
+            "lng": row["lng"],
+            "category": row["category"],
+            "status": row["status"],
+            "description": row["description"],
+            "created_at": row["created_at"],
+            # Hour of day in the reporting zone, so the client's hour lens and
+            # the server's risk bands cannot disagree.
+            "hour": hour_of_iso(row["created_at"]),
+            "is_sample": bool(row["is_sample"]),
+            "vehicles": vehicles,
+        })
+
+    hotspots = build_hotspots(rows, EPS_METRES, MIN_SAMPLES)
+    bounds = None
+    if rows:
+        lats = [row["lat"] for row in rows]
+        lngs = [row["lng"] for row in rows]
+        bounds = {
+            "min_lat": min(lats), "max_lat": max(lats),
+            "min_lng": min(lngs), "max_lng": max(lngs),
+        }
+    return {
+        "count": len(reports),
+        "reports": reports,
+        "hotspots": hotspots,
+        "bounds": bounds,
+        "note": "One call for the whole map view: markers, hotspot clusters and bounds.",
+    }
+
+
+@router.get("/trends")
+def trends() -> dict:
+    """Which corridors are getting worse this week than last week."""
+    with db() as conn:
+        rows, trust = _rows_with_voters(conn)
+    ranked = build_corridors(rows, limit=20, voter_trust=trust)
+    now = max((parse_iso(row["created_at"]) for row in rows), default=datetime.now(timezone.utc))
+    week_ago = now - timedelta(days=7)
+    two_weeks = now - timedelta(days=14)
+    this_counts: dict[str, int] = {}
+    prev_counts: dict[str, int] = {}
+    for row in rows:
+        key = normalise_label(row.get("location_label"))
+        if not key:
+            continue
+        stamp = parse_iso(row["created_at"])
+        if stamp >= week_ago:
+            this_counts[key] = this_counts.get(key, 0) + 1
+        elif stamp >= two_weeks:
+            prev_counts[key] = prev_counts.get(key, 0) + 1
+
+    out = []
+    for corridor in ranked:
+        this_week = this_counts.get(corridor["key"], 0)
+        last_week = prev_counts.get(corridor["key"], 0)
+        delta = this_week - last_week
+        out.append({
+            "label": corridor["label"],
+            "key": corridor["key"],
+            "this_week": this_week,
+            "last_week": last_week,
+            "delta": delta,
+            "rising": delta > 0 and this_week > 0,
+            "risk_score": corridor["risk_score"],
+        })
+    out.sort(key=lambda item: (-item["delta"], -item["this_week"]))
+    return {
+        "corridors": out,
+        "window_days": 7,
+        "as_of": now.isoformat(),
+        "note": "Reports in the last 7 days versus the 7 before that, per named corridor.",
+    }
+
+
+@router.get("/patrol-route")
+def patrol_route(limit: int = Query(default=6, ge=2, le=12)) -> dict:
+    """A suggested patrol order over the worst corridors, nearest-neighbour."""
+    with db() as conn:
+        rows, trust = _rows_with_voters(conn)
+    ranked = build_corridors(rows, limit=limit, voter_trust=trust)
+    if len(ranked) < 2:
+        return {"stops": [], "total_km": 0.0,
+                "note": "Need at least two named corridors to plan a route."}
+
+    stops = [ranked[0]]
+    remaining = list(ranked[1:])
+    while remaining:
+        last = stops[-1]
+        nxt = min(remaining, key=lambda item: haversine_m(
+            last["lat"], last["lng"], item["lat"], item["lng"]))
+        remaining.remove(nxt)
+        stops.append(nxt)
+
+    total = 0.0
+    for index in range(1, len(stops)):
+        total += haversine_m(
+            stops[index - 1]["lat"], stops[index - 1]["lng"],
+            stops[index]["lat"], stops[index]["lng"],
+        )
+    return {
+        "stops": [
+            {
+                "order": index + 1,
+                "label": stop["label"],
+                "lat": stop["lat"],
+                "lng": stop["lng"],
+                "risk_score": stop["risk_score"],
+                "count": stop["count"],
+            }
+            for index, stop in enumerate(stops)
+        ],
+        "total_km": round(total / 1000.0, 2),
+        "note": "Nearest-neighbour ordering over the ranked corridors. A starting point for a "
+                "traffic-police patrol, not a routing solution.",
+    }
+
+
+@router.get("/matrix")
+def vehicle_matrix() -> dict:
+    """Which vehicles do what, where — vehicle x category counts."""
+    with db() as conn:
+        rows = _all_rows(conn)
+    vehicles = ["two_wheeler", "car", "auto", "bus", "truck", "unknown"]
+    categories = ["wrong_way", "wrong_side_parking", "signal_violation",
+                  "dangerous_driving", "other"]
+    counts = {vehicle: {category: 0 for category in categories} for vehicle in vehicles}
+    for row in rows:
+        try:
+            row_vehicles = json.loads(row.get("vehicles") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            row_vehicles = []
+        if not row_vehicles:
+            row_vehicles = ["unknown"]
+        for vehicle in row_vehicles:
+            if vehicle in counts and row["category"] in counts[vehicle]:
+                counts[vehicle][row["category"]] += 1
+    return {
+        "vehicles": vehicles,
+        "categories": categories,
+        "counts": counts,
+        "total_reports": len(rows),
     }

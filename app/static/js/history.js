@@ -37,14 +37,14 @@ async function loadHistory() {
             </td>
             <td>${badge(report.status)}${
               report.witnesses
-                ? `<br><small class="hint">👁 ${report.witnesses} witness${report.witnesses === 1 ? "" : "es"}</small>`
+                ? `<br><small class="hint">${report.witnesses} witness${report.witnesses === 1 ? "" : "es"}</small>`
                 : ""
             }${
               report.duplicate_of
                 ? `<br><small class="hint">dup of <span class="mono">${escapeHtml(report.duplicate_of)}</span></small>`
                 : ""
             }
-            <button class="witness-btn" type="button" data-witness="${escapeHtml(report.public_id)}">👁 I saw this too</button>
+            <button class="witness-btn" type="button" data-witness="${escapeHtml(report.public_id)}">I saw this too</button>
             </td>
           </tr>`;
       })

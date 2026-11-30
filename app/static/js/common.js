@@ -170,3 +170,12 @@ function markActiveNav() {
 }
 
 document.addEventListener("DOMContentLoaded", markActiveNav);
+
+/* Offline shell: lets a citizen open the app on a dead stretch of road. */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/static/sw.js").catch(() => {
+      /* service workers are a progressive enhancement */
+    });
+  });
+}

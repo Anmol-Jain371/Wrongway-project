@@ -87,7 +87,7 @@ so reports survive restarts.
 
 1. `/` — home: language choice, microphone entry point, report count, hotspot preview.
 2. `/report` — the wizard: record → review/edit → confirm → saved, with the report ID.
-3. `/dashboard` — traffic intelligence: a "right now" line, Leaflet map, hotspot circles, **danger
+3. `/dashboard` — traffic intelligence: the map workspace first, then totals and a "right now" line, hotspot circles, **danger
    corridors**, **next-3-hours forecast**, **risk clock**, reports by hour, categories, and a witness
    button on every hotspot.
 4. `/history` — every report with ID, time, location, verification status and witness count.
@@ -105,9 +105,16 @@ short location phrase. First matching category wins. The result is shown as an e
 suggestion, and every report stores `method = "rule_based"`.
 
 **Possible duplicates** (`app/services/duplicate.py`)
-Flagged when a new report is **≤ 300 m** from an existing one, has the **same category**, is
-**within 60 minutes**, and the descriptions are **≥ 50 % similar** (`difflib`). The new report is
-still saved, marked `possible_duplicate`, and linked to the earlier ID. Nothing is discarded.
+Flagged when a new report is close to an existing one, has the **same category**, is **within 60
+minutes**, and the descriptions are **≥ 50 % similar** (`difflib`). The new report is still saved,
+marked `possible_duplicate`, and linked to the earlier ID. Nothing is discarded.
+
+"Close" is not a fixed number, because GPS accuracy is part of the measurement. The tolerance is
+`300 m + (radius_a + radius_b) / 2`, where each radius is the reported accuracy clamped to 15–200 m
+(unknown accuracy is treated as ordinary urban GPS). Two ±200 m fixes 390 m apart can be flagged;
+two ±10 m fixes at the same distance cannot. Every match returns `tolerance_m` and a `confidence`
+between 0 and 1, discounted by how imprecise the fixes were — a wide tolerance must not make a
+sloppy pair look certain.
 
 **Hotspots** (`app/services/hotspot.py`)
 Pure-Python DBSCAN over haversine distance with `eps = 150 m`, `min_samples = 2`. A single report
@@ -115,9 +122,18 @@ can never become a hotspot. Output includes centroid, radius, report count, cate
 last seen, and the peak time band.
 
 **Corroboration**
-An independent report within 150 m and 3 hours marks both as `corroborated`. Independent means
-different text — an identical repeat is flagged as a duplicate instead, because it may be the same
-person or a copy.
+An independent report nearby (150 m base tolerance, widened by the reported accuracy) and within 3
+hours marks both as `corroborated`. Independent means three things, all enforced in code:
+**same incident category** (a parking report cannot confirm a wrong-way report), **different
+wording** (≥ 80 % text similarity is one voice, not two witnesses), and **a separate browser
+token**. Each corroboration carries its `distance_m`, `tolerance_m` and `confidence`.
+
+**Timezone**
+Timestamps are stored in UTC and analysed in one configured reporting zone — IST by default
+(`WRONGWAY_TZ_OFFSET_MINUTES=330`). Hour bands, the risk clock, by-hour counts and the `hour`
+field of every report in `/api/analytics/map` all use that zone, so a 21:00 Bengaluru report is
+"evening/night" for the server and at 21:00 for the dashboard. Analysing in UTC filed it under the
+afternoon and put the browser 5h30m out of step.
 
 **Witness confirmation** (`POST /api/reports/{id}/witness`)
 A second citizen presses "I saw this too". Each browser carries a random token, stored in
@@ -145,6 +161,42 @@ One corridor as a document: the facts, the exact score arithmetic, a table of re
 timestamps, and one suggested next step for a ward engineer. The page prints to a clean PDF. It is
 the chain from a citizen's voice to something a municipal office can file.
 
+**The map** (`GET /api/analytics/map`)
+One call for the whole map view. It returns `reports` (id, lat, lng, category, status, description,
+timestamp, vehicles), `hotspots` (the same clusters as `/hotspots`) and `bounds`, so a client can
+place markers and fit the view without a second request. `status` and `category` narrow it.
+
+```json
+{
+  "count": 22,
+  "reports": [{"public_id": "WW-261127-FE0A", "lat": 13.0289, "lng": 77.5546,
+               "category": "wrong_side_parking", "status": "corroborated", "created_at": "…"}],
+  "hotspots": [{"lat": 12.917, "lng": 77.622, "count": 3, "radius_m": 96, "peak_band": "night"}],
+  "bounds": {"min_lat": 12.86, "max_lat": 13.06, "min_lng": 77.44, "max_lng": 77.70}
+}
+```
+
+### The map
+
+The dashboard and the report screen open on a light street map, because the product is read as a
+map of roads: road geometry and place names lead, and the map is a working instrument rather than
+a decorated background. Satellite imagery is one switch away in the map console.
+
+| Element | What it does |
+|---|---|
+| **Basemap** | OpenStreetMap, drawn with a light, low-saturation grade (`saturate(.42) contrast(.94) brightness(1.06)`) so markers and hotspot circles stay the strongest thing on screen. |
+| **Satellite** | Optional, via the console switch: Esri World Imagery (Maxar/GeoEye/Earthstar) first, an Esri Clarity mirror second, the ESA **Copernicus Sentinel-2** cloudless 10 m mosaic third. Place names come from Esri's reference layer. |
+| **Failover** | If an orbital provider returns no tiles (blocked network, outage), the client rotates to the next source and says so in the HUD. If every orbital source fails it falls back to the street map with the reason printed. |
+| **Night grade** | A cold, pulled-down colour grade for satellite imagery only. On the street map the control is disabled rather than pretending to do something. |
+| **Instrument HUD** | Which basemap and sensor is on screen, the **eye altitude** implied by the current zoom (`ground resolution × viewport height` through a 50° field of view), and the coordinate under the cursor. |
+| **Risk bloom** | A hand-written canvas density layer (no heatmap plugin) that splats each report as a radial gradient above the imagery and under the markers. Redrawn on every view change. |
+| **Hour lens** | A three-hour window slider. It dims every report outside the window, prints how many remain, and narrows the bloom to that window — the risk clock applied to geography. |
+| **Patrol route** | The nearest-neighbour stop order drawn on the imagery as a dashed line with numbered stops, so the ranked list in the panel can be seen on the ground. |
+| **Corridor focus** | Each ranked corridor has a **Map** button that flies to its centroid. |
+
+Imagery is fetched straight from the tile services over HTTPS; no key, account or proxy is involved.
+All providers publish their own attribution, which Leaflet renders on the map.
+
 **Time bands**
 Morning 06–10, afternoon 10–16, evening 16–20, night 20–06.
 
@@ -167,6 +219,10 @@ Morning 06–10, afternoon 10–16, evening 16–20, night 20–06.
 | `GET` | `/api/analytics/clock` | 24-hour dial plus busiest window |
 | `GET` | `/api/analytics/forecast?horizon=` | Per-corridor risk over the next hours, with confidence |
 | `GET` | `/api/analytics/brief?label=` | Printable civic brief with sourced report IDs |
+| `GET` | `/api/analytics/map?status=&category=` | The map view: report coordinates, hotspot clusters and bounds in one call |
+| `GET` | `/api/analytics/trends` | Per-corridor counts this week versus last week |
+| `GET` | `/api/analytics/patrol-route?limit=` | Nearest-neighbour stop order over the worst corridors |
+| `GET` | `/api/analytics/matrix` | Vehicle × category counts |
 
 Interactive docs: <http://127.0.0.1:8000/docs>
 
@@ -186,14 +242,15 @@ curl -X POST http://127.0.0.1:8000/api/reports \
 py -m pytest
 ```
 
-71 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
-coordinates, unknown language), ordering, duplicate rules (distance, category, time, similarity),
-corroboration, witness confirmation (including the same device counting once), haversine sanity,
+89 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
+coordinates, unknown language), ordering, duplicate rules (distance, category, time, similarity,
+accuracy tolerance), corroboration (same-category requirement, text-independence, confidence
+ordering), witness confirmation (including the same device counting once), haversine sanity,
 DBSCAN clustering and hotspot summaries, corridor normalisation and ranking, trust-weighted
 witnesses, the forecast (full-day surface, low confidence on one report, ranks, shares), the civic
-brief (real IDs quoted, 404 for unknown places), the risk clock peak window, landmark noise ("bus
-stop" is not a bus), and extraction of category, vehicles and location phrases across English,
-Kannada, Hindi, Tamil, Telugu and Marathi.
+brief (real IDs quoted, 404 for unknown places), the risk clock peak window, reporting-zone hour
+bands against UTC, landmark noise ("bus stop" is not a bus), and extraction of category, vehicles
+and location phrases across English, Kannada, Hindi, Tamil, Telugu and Marathi.
 
 ---
 

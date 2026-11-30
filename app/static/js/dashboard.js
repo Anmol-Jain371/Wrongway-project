@@ -1,18 +1,157 @@
 /* Traffic intelligence dashboard, driven entirely by saved reports. */
 
-const map = L.map("map").setView([12.9716, 77.5946], 11);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-}).addTo(map);
+const map = L.map("map", { zoomControl: true, worldCopyJump: true }).setView(
+  [12.9716, 77.5946],
+  11
+);
+
+/* Satellite first: a commuter identifies a stretch faster from above than from
+   a street map, and it is the view a patrol actually uses. The basemap module
+   fails over between orbital providers by itself (see basemap.js). */
+const basemap = OrbitsBasemap.install(map, {
+  mount: document.getElementById("basemap-controls"),
+  scale: true,
+});
 
 const reportLayer = L.layerGroup().addTo(map);
 const hotspotLayer = L.layerGroup().addTo(map);
+const patrolLayer = L.layerGroup();
+
+/* ------------------------------------------------------------------
+   Risk bloom — a hand-rolled canvas density layer.
+
+   No heatmap plugin: report coordinates are splatted as radial gradients
+   inside a dedicated pane, above the imagery and below the markers. It is
+   recomputed on every view change and can be narrowed by the hour lens.
+   ------------------------------------------------------------------ */
+const RiskBloomLayer = L.Layer.extend({
+  initialize(points) {
+    this._points = points || [];
+  },
+
+  onAdd(map) {
+    this._map = map;
+    if (!map.getPane("bloom")) {
+      const pane = map.createPane("bloom");
+      pane.style.zIndex = 350;
+      pane.style.pointerEvents = "none";
+    }
+    this._canvas = L.DomUtil.create("canvas", "risk-bloom");
+    this._canvas.style.position = "absolute";
+    map.getPane("bloom").appendChild(this._canvas);
+    map.on("moveend zoomend viewreset resize", this._redraw, this);
+    this._redraw();
+  },
+
+  onRemove(map) {
+    map.off("moveend zoomend viewreset resize", this._redraw, this);
+    if (this._canvas) L.DomUtil.remove(this._canvas);
+    this._canvas = null;
+    this._map = null;
+  },
+
+  setPoints(points) {
+    this._points = points || [];
+    if (this._map) this._redraw();
+  },
+
+  _redraw() {
+    const map = this._map;
+    const canvas = this._canvas;
+    if (!map || !canvas) return;
+
+    const size = map.getSize();
+    canvas.width = size.x;
+    canvas.height = size.y;
+    L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
+
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, size.x, size.y);
+    if (!this._points.length) return;
+
+    // The blob radius grows with zoom, so a single report reads as a smear
+    // of a few blocks at street level and a dot at city level.
+    const radius = Math.max(30, Math.min(180, 40 * Math.pow(1.5, map.getZoom() - 12)));
+    ctx.globalCompositeOperation = "lighter";
+
+    this._points.forEach((point) => {
+      const p = map.latLngToContainerPoint([point.lat, point.lng]);
+      const r = radius * Math.min(1.7, 0.65 + (point.weight || 1) * 0.15);
+      if (p.x < -r || p.y < -r || p.x > size.x + r || p.y > size.y + r) return;
+
+      const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      gradient.addColorStop(0, "rgba(236, 150, 40, 0.5)");
+      gradient.addColorStop(0.4, "rgba(217, 72, 31, 0.24)");
+      gradient.addColorStop(1, "rgba(217, 48, 31, 0)");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.globalCompositeOperation = "source-over";
+  },
+});
+
+const bloomLayer = new RiskBloomLayer([]);
+
+let reportMarkers = []; // { marker, hour }
+let reportPoints = []; // { lat, lng, hour, weight }
+let hourWindow = null; // start of a 3-hour window, or null for every hour
+let patrolData = null;
+
+const padHour = (hour) => String(hour).padStart(2, "0");
+
+/* The API already resolves each report's hour in the reporting zone. Using the
+   browser's clock here would put the lens 5h30m out of step with the server's
+   night bands, which was a real defect. */
+function reportHour(report) {
+  if (Number.isInteger(report.hour)) return report.hour;
+  const date = new Date(report.created_at);
+  return Number.isNaN(date.getTime()) ? null : date.getHours();
+}
+
+function inHourWindow(hour) {
+  if (hourWindow === null || hour === null) return true;
+  return (hour - hourWindow + 24) % 24 < 3;
+}
+
+function activePoints() {
+  return reportPoints.filter((point) => inHourWindow(point.hour));
+}
+
+function applyHourLens() {
+  reportMarkers.forEach(({ marker, hour }) => {
+    const visible = inHourWindow(hour);
+    marker.setStyle({
+      opacity: visible ? 1 : 0.2,
+      fillOpacity: visible ? 0.9 : 0.08,
+    });
+  });
+
+  if (map.hasLayer(bloomLayer)) bloomLayer.setPoints(activePoints());
+
+  const label = document.getElementById("hour-lens-label");
+  const input = document.getElementById("hour-lens");
+  if (!label || !input) return;
+
+  if (hourWindow === null) {
+    label.textContent = "all hours";
+    label.classList.remove("is-active");
+  } else {
+    const shown = activePoints().length;
+    label.textContent =
+      `${padHour(hourWindow)}:00–${padHour((hourWindow + 2) % 24)}:59 · ` +
+      `${shown} report${shown === 1 ? "" : "s"}`;
+    label.classList.add("is-active");
+  }
+  input.style.setProperty("--at", `${(Number(input.value) / 24) * 100}%`);
+}
 
 const STATUS_COLOURS = {
-  unverified: "#93a3c0",
-  corroborated: "#35d0a5",
-  possible_duplicate: "#f5c062",
+  unverified: "#a8b0ba",
+  corroborated: "#2f9e78",
+  possible_duplicate: "#d99a2b",
 };
 
 let firstFit = true;
@@ -28,8 +167,61 @@ function renderStats(summary) {
     : "No sample data in this database — every report was submitted through the app.";
 }
 
-function renderHotspots(payload) {
+/* Hotspot geometry is drawn twice: a fixed-size dashed ring at city zoom, where
+   a true 150 m circle is smaller than a marker and vanishes under it, and the
+   real geographic circle from zoom 15 where 150 m is legible. The ring is
+   schematic; the popup always prints the true radius. */
+let hotspotData = [];
+
+function drawHotspotShapes() {
   hotspotLayer.clearLayers();
+  const zoom = map.getZoom();
+
+  hotspotData.forEach((spot) => {
+    if (zoom >= 15) {
+      L.circle([spot.lat, spot.lng], {
+        radius: spot.radius_m,
+        color: "#b06f00",
+        weight: 2,
+        opacity: 0.95,
+        dashArray: "6 6",
+        fillColor: "#d08700",
+        fillOpacity: 0.12,
+      }).addTo(hotspotLayer);
+    } else {
+      L.circleMarker([spot.lat, spot.lng], {
+        radius: 17,
+        color: "#b06f00",
+        weight: 2,
+        opacity: 0.95,
+        dashArray: "5 5",
+        fillColor: "#d08700",
+        fillOpacity: 0.07,
+      }).addTo(hotspotLayer);
+    }
+
+    L.circleMarker([spot.lat, spot.lng], {
+      radius: 2.5,
+      stroke: false,
+      fillColor: "#b06f00",
+      fillOpacity: 0.9,
+    })
+      .addTo(hotspotLayer)
+      .bindPopup(
+        `<strong>${spot.count} reports</strong><br>within ${spot.radius_m} m<br>` +
+          `Peak: ${escapeHtml(BAND_LABELS[spot.peak_band] || spot.peak_band)}<br>` +
+          `${escapeHtml(timeAgo(spot.last_seen))}`
+      );
+  });
+}
+
+map.on("zoomend", () => {
+  if (hotspotData.length) drawHotspotShapes();
+});
+
+function renderHotspots(payload) {
+  hotspotData = payload.hotspots;
+  drawHotspotShapes();
   const list = document.getElementById("hotspot-list");
   if (!payload.hotspots.length) {
     list.innerHTML =
@@ -38,32 +230,6 @@ function renderHotspots(payload) {
   }
   list.innerHTML = "";
   payload.hotspots.forEach((spot) => {
-    // True geographic radius (150 m clusters are a few pixels at city zoom),
-    // plus an amber centroid node so the hotspot is still findable.
-    L.circle([spot.lat, spot.lng], {
-      radius: Math.max(spot.radius_m, 85),
-      color: "#ffb224",
-      weight: 2,
-      opacity: 0.95,
-      dashArray: "6 6",
-      fillColor: "#ffb224",
-      fillOpacity: 0.2,
-    }).addTo(hotspotLayer);
-
-    L.circleMarker([spot.lat, spot.lng], {
-      radius: 5,
-      color: "#05070b",
-      weight: 2,
-      fillColor: "#ffb224",
-      fillOpacity: 1,
-    })
-      .addTo(hotspotLayer)
-      .bindPopup(
-        `<strong>${spot.count} reports</strong><br>within ${spot.radius_m} m<br>` +
-          `Peak: ${escapeHtml(BAND_LABELS[spot.peak_band] || spot.peak_band)}<br>` +
-          `${escapeHtml(timeAgo(spot.last_seen))}`
-      );
-
     const top = Object.entries(spot.categories).sort((a, b) => b[1] - a[1])[0];
     const item = document.createElement("li");
     item.className = "list-item hotspot-item";
@@ -73,7 +239,7 @@ function renderHotspots(payload) {
         <strong>${spot.count} reports</strong> · ${escapeHtml(categoryLabel(top[0]))}
         <small>${escapeHtml(BAND_LABELS[spot.peak_band] || spot.peak_band)} · last ${escapeHtml(timeAgo(spot.last_seen))}</small>
         <button class="witness-btn" type="button" data-witness="${escapeHtml(spot.latest_report_id)}">
-          👁 I saw this too${spot.witnesses ? ` · ${spot.witnesses}` : ""}
+          I saw this too${spot.witnesses ? ` · ${spot.witnesses}` : ""}
         </button>
       </span>
       <span class="mono">${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}</span>`;
@@ -88,14 +254,15 @@ function renderHotspots(payload) {
 
 function renderReports(payload) {
   reportLayer.clearLayers();
-  if (!payload.reports.length) return;
-  const bounds = [];
+  reportMarkers = [];
+  reportPoints = [];
+
   payload.reports.forEach((report) => {
-    bounds.push([report.lat, report.lng]);
-    const colour = STATUS_COLOURS[report.status] || "#93a3c0";
-    L.circleMarker([report.lat, report.lng], {
+    const colour = STATUS_COLOURS[report.status] || "#a8b0ba";
+    const hour = reportHour(report);
+    const marker = L.circleMarker([report.lat, report.lng], {
       radius: 8,
-      color: "#05070b",
+      color: "#14171a",
       weight: 2,
       fillColor: colour,
       fillOpacity: 0.9,
@@ -106,13 +273,69 @@ function renderReports(payload) {
           `${escapeHtml(report.description.slice(0, 110))}${report.description.length > 110 ? "…" : ""}<br>` +
           `<span class="mono">${escapeHtml(report.public_id)}</span><br>` +
           `${escapeHtml(timeAgo(report.created_at))} · ${escapeHtml(STATUS_LABELS[report.status])}` +
+          (hour === null ? "" : `<br>reporting-zone hour ${padHour(hour)}:00`) +
           (report.is_sample ? "<br><em>sample data</em>" : "")
       );
+
+    reportMarkers.push({ marker, hour });
+    reportPoints.push({ lat: report.lat, lng: report.lng, hour, weight: 1 });
   });
-  if (firstFit && bounds.length) {
-    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
-    firstFit = false;
+
+  /* bounds fitting is handled in load() from the map API response */
+  applyHourLens();
+}
+
+function renderPatrolOnMap(payload) {
+  patrolLayer.clearLayers();
+  if (!payload || !payload.stops || payload.stops.length < 2) return;
+
+  L.polyline(
+    payload.stops.map((stop) => [stop.lat, stop.lng]),
+    { color: "#38b98d", weight: 2, opacity: 0.9, dashArray: "2 9", lineCap: "round" }
+  ).addTo(patrolLayer);
+
+  payload.stops.forEach((stop) => {
+    L.marker([stop.lat, stop.lng], {
+      keyboard: false,
+      icon: L.divIcon({
+        className: "patrol-pin",
+        html: `<span>${stop.order}</span>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+      }),
+    })
+      .addTo(patrolLayer)
+      .bindPopup(
+        `<strong>Stop ${stop.order} · ${escapeHtml(stop.label)}</strong><br>` +
+          `${stop.count} report${stop.count === 1 ? "" : "s"} · risk ${stop.risk_score}`
+      );
+  });
+}
+
+function togglePatrol() {
+  const button = document.getElementById("btn-patrol");
+  const on = !map.hasLayer(patrolLayer);
+
+  if (on) {
+    renderPatrolOnMap(patrolData);
+    if (!patrolData || !patrolData.stops || patrolData.stops.length < 2) {
+      button.textContent = "Need 2 named roads";
+      setTimeout(() => {
+        button.textContent = "Patrol route";
+      }, 1800);
+      return;
+    }
+    map.addLayer(patrolLayer);
+    map.fitBounds(L.latLngBounds(patrolData.stops.map((stop) => [stop.lat, stop.lng])), {
+      padding: [40, 40],
+      maxZoom: 14,
+    });
+  } else {
+    map.removeLayer(patrolLayer);
   }
+
+  button.setAttribute("aria-pressed", String(on));
+  button.classList.toggle("is-active", on);
 }
 
 function renderChart(payload) {
@@ -268,6 +491,9 @@ function renderCorridors(payload) {
         <div class="corridor-side">
           <span class="corridor-score">${corridor.risk_score}</span>
           <div class="corridor-actions">
+            <button class="mini-btn corridor-map" type="button"
+              data-lat="${corridor.lat}" data-lng="${corridor.lng}"
+              data-label="${escapeHtml(corridor.label)}">Map</button>
             <button class="mini-btn corridor-share" type="button"
               data-label="${escapeHtml(corridor.label)}"
               data-count="${corridor.count}"
@@ -364,6 +590,16 @@ document.addEventListener("click", async (event) => {
     return;
   }
 
+  const mapButton = event.target.closest(".corridor-map");
+  if (mapButton) {
+    map.flyTo(
+      [Number(mapButton.getAttribute("data-lat")), Number(mapButton.getAttribute("data-lng"))],
+      16,
+      { duration: 0.8 }
+    );
+    return;
+  }
+
   const briefButton = event.target.closest(".corridor-brief");
   if (briefButton) {
     // Opens the printable one-corridor document rather than dumping text.
@@ -392,38 +628,130 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+function renderTrends(payload) {
+  const list = document.getElementById("trend-list");
+  const rising = (payload.corridors || []).filter((item) => item.rising);
+  if (!rising.length) {
+    list.innerHTML = '<li class="list-item"><span>No corridor is rising this week.</span></li>';
+    return;
+  }
+  list.innerHTML = rising
+    .map(
+      (item) =>
+        `<li class="list-item">
+          <span><strong>${escapeHtml(item.label)}</strong>
+            <small>+${item.delta} report${Math.abs(item.delta) === 1 ? "" : "s"} this week (${item.this_week} vs ${item.last_week})</small></span>
+          <span class="mono">${item.risk_score}</span>
+        </li>`
+    )
+    .join("");
+}
+
+function renderPatrol(payload) {
+  const list = document.getElementById("patrol-list");
+  const km = document.getElementById("patrol-km");
+  if (!payload.stops || !payload.stops.length) {
+    list.innerHTML = '<li class="list-item"><span>Need at least two named corridors.</span></li>';
+    km.textContent = "—";
+    return;
+  }
+  km.textContent = `${payload.total_km} km total`;
+  list.innerHTML = payload.stops
+    .map(
+      (stop) =>
+        `<li class="corridor">
+          <span class="corridor-rank">${stop.order}</span>
+          <div class="corridor-body">
+            <div class="corridor-name">${escapeHtml(stop.label)}</div>
+            <div class="corridor-meta">${stop.count} report${stop.count === 1 ? "" : "s"} · risk ${stop.risk_score}</div>
+          </div>
+        </li>`
+    )
+    .join("");
+}
+
+function renderMatrix(payload) {
+  const table = document.getElementById("matrix-table");
+  const max = Math.max(
+    1,
+    ...payload.vehicles.flatMap((vehicle) =>
+      payload.categories.map((category) => payload.counts[vehicle][category])
+    )
+  );
+  const header =
+    `<thead><tr><th>Vehicle</th>${payload.categories
+      .map((category) => `<th>${escapeHtml(category.replace(/_/g, " "))}</th>`)
+      .join("")}<th>Total</th></tr></thead>`;
+  const rows = payload.vehicles
+    .map((vehicle) => {
+      const total = payload.categories.reduce(
+        (sum, category) => sum + payload.counts[vehicle][category],
+        0
+      );
+      const cells = payload.categories
+        .map((category) => {
+          const value = payload.counts[vehicle][category];
+          const intensity = value ? Math.round((value / max) * 100) : 0;
+          return `<td style="background: rgba(255, 178, 36, ${intensity / 250});">${value || "·"}</td>`;
+        })
+        .join("");
+      return `<tr><td><strong>${escapeHtml(VEHICLE_LABELS[vehicle] || vehicle)}</strong></td>${cells}<td class="mono">${total}</td></tr>`;
+    })
+    .join("");
+  table.innerHTML = `${header}<tbody>${rows}</tbody>`;
+}
+
 async function load() {
   const status = document.getElementById("filter-status").value;
   const category = document.getElementById("filter-category").value;
   const note = document.getElementById("load-note");
   try {
-    const query = new URLSearchParams({ limit: "300" });
-    if (status !== "all") query.set("status", status);
-    if (category !== "all") query.set("category", category);
+    const mapQuery = new URLSearchParams();
+    if (status !== "all") mapQuery.set("status", status);
+    if (category !== "all") mapQuery.set("category", category);
 
-    const [summary, hotspots, byHour, reports, corridors, clock, forecast] = await Promise.all([
-      api("/api/analytics/summary"),
-      api("/api/analytics/hotspots"),
-      api("/api/analytics/by-hour"),
-      api(`/api/reports?${query.toString()}`),
-      api("/api/analytics/corridors"),
-      api("/api/analytics/clock"),
-      api("/api/analytics/forecast"),
-    ]);
+    const [summary, mapData, byHour, corridors, clock, forecast, trends, patrol, matrix] =
+      await Promise.all([
+        api("/api/analytics/summary"),
+        api(`/api/analytics/map?${mapQuery.toString()}`),
+        api("/api/analytics/by-hour"),
+        api("/api/analytics/corridors"),
+        api("/api/analytics/clock"),
+        api("/api/analytics/forecast"),
+        api("/api/analytics/trends"),
+        api("/api/analytics/patrol-route"),
+        api("/api/analytics/matrix"),
+      ]);
 
     renderStats(summary);
-    renderHotspots(hotspots);
+    renderHotspots({ hotspots: mapData.hotspots });
     renderChart(byHour);
     renderCategories(summary);
     renderForecast(forecast);
     renderCorridors(corridors);
     renderClock(clock);
-    renderReports(reports);
-    note.textContent = `Updated ${new Date().toLocaleTimeString("en-IN", {
+    renderReports({ reports: mapData.reports });
+    if (firstFit && mapData.bounds && mapData.reports.length) {
+      map.fitBounds(
+        [
+          [mapData.bounds.min_lat, mapData.bounds.min_lng],
+          [mapData.bounds.max_lat, mapData.bounds.max_lng],
+        ],
+        { padding: [30, 30], maxZoom: 14 }
+      );
+      firstFit = false;
+    }
+    renderTrends(trends);
+    renderPatrol(patrol);
+    renderMatrix(matrix);
+
+    patrolData = patrol;
+    if (map.hasLayer(patrolLayer)) renderPatrolOnMap(patrol);
+    note.textContent = new Date().toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
-    })}`;
+    });
     note.className = "hint";
   } catch (error) {
     note.textContent = `Could not load analytics: ${error.message}`;
@@ -434,6 +762,26 @@ async function load() {
 document.getElementById("filter-status").addEventListener("change", load);
 document.getElementById("filter-category").addEventListener("change", load);
 document.getElementById("btn-refresh").addEventListener("click", load);
+
+document.getElementById("btn-bloom").addEventListener("click", (event) => {
+  const on = !map.hasLayer(bloomLayer);
+  if (on) {
+    bloomLayer.setPoints(activePoints());
+    bloomLayer.addTo(map);
+  } else {
+    map.removeLayer(bloomLayer);
+  }
+  event.currentTarget.setAttribute("aria-pressed", String(on));
+  event.currentTarget.classList.toggle("is-active", on);
+});
+
+document.getElementById("btn-patrol").addEventListener("click", togglePatrol);
+
+document.getElementById("hour-lens").addEventListener("input", (event) => {
+  const value = Number(event.target.value);
+  hourWindow = value >= 24 ? null : value;
+  applyHourLens();
+});
 
 load();
 setInterval(() => {

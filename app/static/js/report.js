@@ -21,6 +21,23 @@ const state = {
 
 let recorder = null;
 
+/* Mirrors the recorder's real state in the header chip. Nothing here is
+   timed or simulated: a state only appears when voice.js reports it. */
+const REC_CHIP = {
+  starting: "Opening microphone",
+  listening: "Recording · live",
+  stopped: "Recording stopped",
+  blocked: "Recorder unavailable",
+  "meter-only": "Microphone only · no speech engine",
+};
+
+function setRecChip(status) {
+  const chip = $("rec-chip");
+  if (!chip) return;
+  chip.dataset.state = status;
+  chip.textContent = REC_CHIP[status] || "Ready to record";
+}
+
 /* ---------- steps ---------- */
 
 function showStep(step) {
@@ -98,8 +115,9 @@ recorder = new VoiceRecorder({
     const engaged = status === "starting" || status === "listening";
     state.recording = status === "listening";
     $("mic-btn").classList.toggle("recording", engaged);
-    $("mic-icon").textContent = engaged ? "■" : "🎙";
+    $("mic-btn").setAttribute("aria-pressed", String(engaged));
     document.body.classList.toggle("recording", engaged);
+    setRecChip(status);
     if (status === "starting") setMicStatus("Opening the microphone… allow the permission prompt.", true);
     if (status === "listening") setMicStatus("Listening — speak, then press stop.", true);
     if (status === "meter-only") {
@@ -122,7 +140,7 @@ recorder = new VoiceRecorder({
     lastVoiceError = message;
     state.recording = false;
     $("mic-btn").classList.remove("recording");
-    $("mic-icon").textContent = "🎙";
+    $("mic-btn").setAttribute("aria-pressed", "false");
     document.body.classList.remove("recording");
     setMicStatus(message, false);
   },
@@ -244,11 +262,18 @@ function ensureMap() {
   }
   const start = [12.9716, 77.5946]; // Bengaluru, used only before GPS answers
   state.map = L.map("map", { zoomControl: true }).setView(start, 13);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  // The same satellite engine as the dashboard: orbital imagery first, automatic
+  // provider failover, night grade and the eye-altitude/cursor readout.
+  state.basemap = OrbitsBasemap.install(state.map, { compact: true });
+  state.marker = L.marker(start, {
+    draggable: true,
+    icon: L.divIcon({
+      className: "report-pin",
+      html: "<span></span>",
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+    }),
   }).addTo(state.map);
-  state.marker = L.marker(start, { draggable: true }).addTo(state.map);
   state.marker.on("dragend", () => {
     const point = state.marker.getLatLng();
     setCoords(point.lat, point.lng, "manual_pin", null);
@@ -354,24 +379,32 @@ $("btn-submit").addEventListener("click", async () => {
   }
   $("btn-submit").disabled = true;
   $("submit-error").textContent = "";
+  const payload = {
+    description: state.description,
+    language: state.lang,
+    category: state.category || null,
+    vehicles: checkedVehicles(),
+    lat: state.lat,
+    lng: state.lng,
+    accuracy_m: state.accuracy,
+    location_source: state.source,
+    location_label: state.locationLabel || null,
+  };
   try {
     const report = await api("/api/reports", {
       method: "POST",
-      body: JSON.stringify({
-        description: state.description,
-        language: state.lang,
-        category: state.category || null,
-        vehicles: checkedVehicles(),
-        lat: state.lat,
-        lng: state.lng,
-        accuracy_m: state.accuracy,
-        location_source: state.source,
-        location_label: state.locationLabel || null,
-      }),
+      body: JSON.stringify(payload),
     });
     renderResult(report);
     showStep(4);
   } catch (error) {
+    const offline = !navigator.onLine || /failed to fetch/i.test(error.message || "");
+    if (offline) {
+      await queueReport(payload);
+      renderQueuedResult();
+      showStep(4);
+      return;
+    }
     $("submit-error").textContent = `Could not save the report: ${error.message}`;
     $("btn-submit").disabled = false;
   }
@@ -406,3 +439,87 @@ function renderResult(report) {
 }
 
 $("btn-again").addEventListener("click", () => window.location.reload());
+
+/* ---------- offline queue (IndexedDB) ---------- */
+
+const QUEUE_DB = "wrongway-queue";
+const QUEUE_STORE = "reports";
+
+function openQueueDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const request = indexedDB.open(QUEUE_DB, 1);
+    request.onupgradeneeded = (event) => {
+      const db = event.target.result;
+      if (!db.objectStoreNames.contains(QUEUE_STORE)) {
+        db.createObjectStore(QUEUE_STORE, { keyPath: "queued_at" });
+      }
+    };
+    request.onsuccess = (event) => resolve(event.target.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function queueReport(payload) {
+  const db = await openQueueDb();
+  const record = { queued_at: new Date().toISOString(), payload };
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(QUEUE_STORE, "readwrite");
+    const store = tx.objectStore(QUEUE_STORE);
+    const request = store.put(record);
+    request.onsuccess = () => resolve(record);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function renderQueuedResult() {
+  $("result-id").textContent = "QUEUED";
+  $("result-status").innerHTML = '<span class="badge badge-unverified">Queued offline</span>';
+  $("result-time").textContent = new Date().toLocaleString("en-IN", {
+    day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true,
+  });
+  $("result-summary").textContent =
+    "Saved on this device. It will be sent to WRONGWAY when the connection returns. Do not close this tab until it syncs.";
+  const duplicateBox = $("result-duplicate");
+  duplicateBox.className = "callout warn";
+  duplicateBox.textContent =
+    "Offline: the report is stored locally and will be uploaded automatically when online.";
+}
+
+async function replayQueue() {
+  if (!navigator.onLine) return;
+  let db;
+  try {
+    db = await openQueueDb();
+  } catch (_) {
+    return;
+  }
+  const records = await new Promise((resolve, reject) => {
+    const tx = db.transaction(QUEUE_STORE, "readonly");
+    const store = tx.objectStore(QUEUE_STORE);
+    const request = store.getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+  for (const record of records) {
+    try {
+      await api("/api/reports", { method: "POST", body: JSON.stringify(record.payload) });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(QUEUE_STORE, "readwrite");
+        const store = tx.objectStore(QUEUE_STORE);
+        const request = store.delete(record.queued_at);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+    } catch (_) {
+      /* leave it queued; try again next time */
+    }
+  }
+}
+
+window.addEventListener("online", replayQueue);
+setInterval(replayQueue, 30000);
+replayQueue();

@@ -1,8 +1,21 @@
-"""Time helpers shared by the analytics and duplicate modules."""
+"""Time helpers shared by the analytics, corridor and duplicate modules.
+
+Every timestamp is *stored* in UTC. Every hour-of-day judgement is made in one
+configured local zone (IST by default: WRONGWAY_TZ_OFFSET_MINUTES=330), because
+"night" has to mean night where the citizen is. Analysing in UTC shifted every
+Indian evening report into the afternoon band.
+
+`hour_of_iso` is also what the map sends to the browser, so the dashboard's hour
+lens and the server's bands agree instead of disagreeing by 5h30m.
+"""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import os
+from datetime import datetime, timedelta, timezone
+
+OFFSET_MINUTES = int(os.environ.get("WRONGWAY_TZ_OFFSET_MINUTES", "330"))
+LOCAL_TZ = timezone(timedelta(minutes=OFFSET_MINUTES))
 
 BANDS = [
     ("morning", 6, 10),
@@ -21,6 +34,16 @@ def parse_iso(value: str) -> datetime:
     return parsed
 
 
+def local_time(value: str) -> datetime:
+    """The stored instant, expressed in the reporting zone."""
+    return parse_iso(value).astimezone(LOCAL_TZ)
+
+
+def hour_of_iso(value: str) -> int:
+    """Hour of day (0-23) in the reporting zone, not in UTC."""
+    return local_time(value).hour
+
+
 def band_of_hour(hour: int) -> str:
     if 6 <= hour < 10:
         return "morning"
@@ -32,7 +55,7 @@ def band_of_hour(hour: int) -> str:
 
 
 def band_of_iso(value: str) -> str:
-    return band_of_hour(parse_iso(value).hour)
+    return band_of_hour(hour_of_iso(value))
 
 
 def band_counts(hours: list[int]) -> dict[str, int]:
@@ -40,3 +63,9 @@ def band_counts(hours: list[int]) -> dict[str, int]:
     for hour in hours:
         counts[band_of_hour(hour)] += 1
     return counts
+
+
+def tz_label() -> str:
+    sign = "+" if OFFSET_MINUTES >= 0 else "-"
+    hours, minutes = divmod(abs(OFFSET_MINUTES), 60)
+    return f"UTC{sign}{hours:02d}:{minutes:02d}"

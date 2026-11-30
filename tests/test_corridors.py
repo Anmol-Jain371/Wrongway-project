@@ -1,5 +1,7 @@
 """Named corridors and the risk clock."""
 
+from datetime import datetime, timezone
+
 from app.services.corridor import build_corridors, normalise_label
 
 
@@ -46,9 +48,12 @@ def test_witnesses_raise_the_score():
 
 
 def test_night_reports_raise_the_score():
-    day = build_corridors([_row("WW-1", "Hebbal flyover")])[0]
+    # Fixed reference time: the recency bonus is time-dependent, so a test that
+    # uses the wall clock passes or fails depending on when it is run.
+    now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    day = build_corridors([_row("WW-1", "Hebbal flyover")], now=now)[0]
     night = build_corridors(
-        [_row("WW-1", "Hebbal flyover", created_at="2026-11-29T23:00:00+00:00")]
+        [_row("WW-1", "Hebbal flyover", created_at="2026-11-29T23:00:00+00:00")], now=now
     )[0]
     assert night["night_share"] == 1.0
     assert day["night_share"] == 0.0

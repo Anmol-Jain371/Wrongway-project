@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import datetime, timezone
@@ -77,7 +78,8 @@ def create_report(payload: ReportIn) -> dict:
     with db() as conn:
         public_id = _new_public_id(conn)
         duplicate = find_duplicate(conn, category, payload.lat, payload.lng, created_at,
-                                   payload.description, exclude_public_id=public_id)
+                                   payload.description, accuracy_m=payload.accuracy_m,
+                                   exclude_public_id=public_id)
         status = "unverified"
         duplicate_of = None
         corroborated_ids: list[str] = []
@@ -86,8 +88,13 @@ def create_report(payload: ReportIn) -> dict:
             status = "possible_duplicate"
             duplicate_of = duplicate["row"]["public_id"]
         else:
-            corroborating = find_corroborating(conn, payload.lat, payload.lng, created_at,
-                                               exclude_public_id=public_id)
+            # Same category and different wording only: a parking report cannot
+            # confirm a wrong-way incident, and a copied sentence is one voice.
+            corroborating = find_corroborating(
+                conn, payload.lat, payload.lng, created_at,
+                category=category, description=payload.description,
+                accuracy_m=payload.accuracy_m, exclude_public_id=public_id,
+            )
             if corroborating:
                 status = "corroborated"
                 corroborated_ids = [row["public_id"] for row in corroborating]
@@ -110,8 +117,13 @@ def create_report(payload: ReportIn) -> dict:
     record = serialise(row)
     record["duplicate_detail"] = (
         {"public_id": duplicate["row"]["public_id"], "distance_m": duplicate["distance_m"],
-         "similarity": duplicate["similarity"], "created_at": duplicate["row"]["created_at"]}
+         "tolerance_m": duplicate["tolerance_m"], "similarity": duplicate["similarity"],
+         "confidence": duplicate["confidence"], "created_at": duplicate["row"]["created_at"]}
         if duplicate else None
+    )
+    record["corroboration"] = (
+        {"count": len(corroborated_ids), "public_ids": corroborated_ids}
+        if corroborated_ids else None
     )
     return record
 

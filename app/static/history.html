@@ -3,96 +3,94 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#05070b" />
+  <meta name="theme-color" content="#191c1f" />
   <title>Report history · WRONGWAY</title>
   <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
-  <div class="ambient" aria-hidden="true">
-    <div class="road"></div>
-    <div class="grain"></div>
-    <div class="spotlight"></div>
+  <header class="masthead">
+    <div class="masthead-in">
+      <a class="brand" href="/"><span class="brand-mark">W</span><span class="brand-word">WRONGWAY</span></a>
+      <span class="brand-meta">Civic road-safety reporting · Bengaluru</span>
+      <nav class="nav-links" aria-label="Primary">
+        <a data-nav href="/">Overview</a>
+        <a data-nav href="/dashboard">Intelligence</a>
+        <a data-nav href="/history">History</a>
+        <a class="nav-report" href="/report">Report an incident</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="notice-bar">
+    <div class="notice-in">
+      <b>Safety</b>
+      <span>Report only after stopping safely, or ask a passenger to report. Never use this while driving.</span>
+    </div>
   </div>
-  <div class="scroll-line" aria-hidden="true"></div>
 
-  <div class="safety-banner">
-    Report only after stopping safely — or ask a passenger to report. Never use this while driving.
-  </div>
+  <main class="shell">
+    <div class="page-head">
+      <p class="kicker">Archive</p>
+      <h1>Report history</h1>
+      <p>Every submitted report keeps its ID, time, location and verification status.</p>
+    </div>
 
-  <div class="wrap">
-    <nav class="nav">
-      <a class="brand" href="/"><span class="mark">W</span> WRONGWAY</a>
-      <div class="nav-links">
-        <a data-nav data-n="01" href="/">Home</a>
-        <a data-nav data-n="02" href="/report">Report</a>
-        <a data-nav data-n="03" href="/dashboard">Dashboard</a>
-        <a data-nav data-n="04" href="/history">History</a>
-      </div>
-    </nav>
-
-    <main class="page">
-      <div class="page-head">
-        <div class="eyebrow">Step 04 · Archive</div>
-        <h1>Report history</h1>
-        <p>Every submitted report keeps its ID, time, location and verification status.</p>
-      </div>
-
-      <div class="row-between reveal" style="margin-bottom: 1rem;">
-        <div class="btn-row" style="align-items: flex-end;">
-          <div class="field" style="margin-bottom: 0;">
-            <label for="filter-status">Status</label>
-            <select id="filter-status">
-              <option value="all">All statuses</option>
-              <option value="unverified">Unverified</option>
-              <option value="corroborated">Corroborated</option>
-              <option value="possible_duplicate">Possible duplicate</option>
-            </select>
-          </div>
-          <div class="field" style="margin-bottom: 0;">
-            <label for="filter-category">Category</label>
-            <select id="filter-category">
-              <option value="all">All categories</option>
-              <option value="wrong_way">Wrong-way driving</option>
-              <option value="wrong_side_parking">Wrong-side parking</option>
-              <option value="signal_violation">Signal violation</option>
-              <option value="dangerous_driving">Dangerous driving</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
+    <div class="history-toolbar">
+      <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+        <div class="field">
+          <label for="filter-status">Status</label>
+          <select id="filter-status">
+            <option value="all">All statuses</option>
+            <option value="unverified">Unverified</option>
+            <option value="corroborated">Corroborated</option>
+            <option value="possible_duplicate">Possible duplicate</option>
+          </select>
         </div>
-        <span class="hint" id="history-count"></span>
+        <div class="field">
+          <label for="filter-category">Category</label>
+          <select id="filter-category">
+            <option value="all">All categories</option>
+            <option value="wrong_way">Wrong-way driving</option>
+            <option value="wrong_side_parking">Wrong-side parking</option>
+            <option value="signal_violation">Signal violation</option>
+            <option value="dangerous_driving">Dangerous driving</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
       </div>
+      <span class="history-count" id="history-count"></span>
+    </div>
 
-      <p class="error" id="history-note" role="alert"></p>
+    <p class="error" id="history-note" role="alert"></p>
 
-      <div class="card table-scroll reveal" style="padding: 0.35rem 0.7rem;">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Report ID</th>
-              <th scope="col">Submitted</th>
-              <th scope="col">Category</th>
-              <th scope="col">Reported text</th>
-              <th scope="col">Location</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
-          <tbody id="history-body">
-            <tr><td colspan="6">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
+    <div class="table-scroll">
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th scope="col">Report ID</th>
+            <th scope="col">Submitted</th>
+            <th scope="col">Category</th>
+            <th scope="col">Reported text</th>
+            <th scope="col">Location</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody id="history-body">
+          <tr><td colspan="6">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
 
-      <p class="footer">
-        Unverified means a citizen submitted it and nobody has confirmed it. Corroborated means an
-        independent report described the same place and time window. There is no official
-        verification in this prototype.
-      </p>
-    </main>
-  </div>
+  <footer class="site-foot">
+    <p>
+      Unverified means a citizen submitted it and nobody has confirmed it. Corroborated means an
+      independent report described the same place and time window. There is no official
+      verification in this prototype.
+    </p>
+  </footer>
 
   <script src="/static/js/common.js"></script>
-  <script src="/static/js/motion.js"></script>
   <script src="/static/js/history.js"></script>
 </body>
 </html>

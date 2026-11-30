@@ -3,181 +3,264 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#05070b" />
+  <meta name="theme-color" content="#191c1f" />
   <title>Traffic intelligence · WRONGWAY</title>
   <!-- Leaflet first: our overrides for the map container must win. -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
-  <div class="ambient" aria-hidden="true">
-    <div class="road"></div>
-    <div class="grain"></div>
-    <div class="spotlight"></div>
+  <header class="masthead">
+    <div class="masthead-in">
+      <a class="brand" href="/"><span class="brand-mark">W</span><span class="brand-word">WRONGWAY</span></a>
+      <span class="brand-meta">Civic road-safety reporting · Bengaluru</span>
+      <nav class="nav-links" aria-label="Primary">
+        <a data-nav href="/">Overview</a>
+        <a data-nav href="/dashboard">Intelligence</a>
+        <a data-nav href="/history">History</a>
+        <a class="nav-report" href="/report">Report an incident</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="notice-bar">
+    <div class="notice-in">
+      <b>Safety</b>
+      <span>Report only after stopping safely, or ask a passenger to report. Never use this while driving.</span>
+    </div>
   </div>
-  <div class="scroll-line" aria-hidden="true"></div>
 
-  <div class="safety-banner">
-    Report only after stopping safely — or ask a passenger to report. Never use this while driving.
-  </div>
-
-  <div class="wrap">
-    <nav class="nav">
-      <a class="brand" href="/"><span class="mark">W</span> WRONGWAY</a>
-      <div class="nav-links">
-        <a data-nav data-n="01" href="/">Home</a>
-        <a data-nav data-n="02" href="/report">Report</a>
-        <a data-nav data-n="03" href="/dashboard">Dashboard</a>
-        <a data-nav data-n="04" href="/history">History</a>
+  <main class="shell">
+    <div class="console-head">
+      <div>
+        <p class="kicker">Traffic intelligence · saved reports only</p>
+        <h1>Reported wrong-way activity</h1>
+        <p>
+          Every marker is a stored row. A single report is never shown as a confirmed problem,
+          and no number on this screen is estimated or simulated.
+        </p>
       </div>
-    </nav>
-
-    <main class="page">
-      <section class="hero hero--compact hero--junction">
-        <div class="hero-top">
-          <span>Traffic intelligence</span>
-          <span id="load-note">Loading…</span>
+      <dl class="console-meta">
+        <div>
+          <dt>Source</dt>
+          <dd>SQLite · live</dd>
         </div>
-        <div class="hero-inner">
-          <div class="eyebrow">Step 03 · Saved reports only</div>
-          <h1>Traffic intelligence</h1>
-          <p class="lead">
-            Every marker is a stored row. A single report is never shown as a confirmed problem.
-          </p>
-          <p class="hint" id="sample-note" style="margin-bottom: 0;">Loading…</p>
+        <div>
+          <dt>Updated</dt>
+          <dd id="load-note">Loading…</dd>
         </div>
-      </section>
+      </dl>
+    </div>
 
-      <section class="now-strip reveal" id="now-strip" aria-live="polite">
-        <span class="now-tag">Right now</span>
-        <span class="now-text" id="now-text">Reading the saved reports…</span>
-      </section>
+    <p class="hint" id="sample-note" style="padding: 10px 0 0;">Loading…</p>
 
-      <section class="grid grid-4 stats-grid reveal">
-        <div class="card stat"><div class="value" id="stat-total">–</div><div class="label">Reports</div></div>
-        <div class="card stat"><div class="value" id="stat-hotspots">–</div><div class="label">Hotspots</div></div>
-        <div class="card stat"><div class="value" id="stat-corroborated">–</div><div class="label">Corroborated</div></div>
-        <div class="card stat"><div class="value" id="stat-unverified">–</div><div class="label">Unverified</div></div>
-      </section>
+    <div class="toolbar">
+      <div class="field">
+        <label for="filter-status">Status</label>
+        <select id="filter-status">
+          <option value="all">All statuses</option>
+          <option value="unverified">Unverified</option>
+          <option value="corroborated">Corroborated</option>
+          <option value="possible_duplicate">Possible duplicate</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filter-category">Category</label>
+        <select id="filter-category">
+          <option value="all">All categories</option>
+          <option value="wrong_way">Wrong-way driving</option>
+          <option value="wrong_side_parking">Wrong-side parking</option>
+          <option value="signal_violation">Signal violation</option>
+          <option value="dangerous_driving">Dangerous driving</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <button class="btn" id="btn-refresh" type="button">Refresh</button>
+    </div>
 
-      <div class="row-between section" style="margin-bottom: 0.9rem;">
-        <div class="btn-row" style="align-items: flex-end;">
-          <div class="field" style="margin-bottom: 0;">
-            <label for="filter-status">Status</label>
-            <select id="filter-status">
-              <option value="all">All statuses</option>
-              <option value="unverified">Unverified</option>
-              <option value="corroborated">Corroborated</option>
-              <option value="possible_duplicate">Possible duplicate</option>
-            </select>
-          </div>
-          <div class="field" style="margin-bottom: 0;">
-            <label for="filter-category">Category</label>
-            <select id="filter-category">
-              <option value="all">All categories</option>
-              <option value="wrong_way">Wrong-way driving</option>
-              <option value="wrong_side_parking">Wrong-side parking</option>
-              <option value="signal_violation">Signal violation</option>
-              <option value="dangerous_driving">Dangerous driving</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-          <button class="btn" id="btn-refresh" type="button" style="align-self: flex-end;">Refresh</button>
+    <section class="map-workspace" aria-label="Incident map">
+      <div class="map-console" id="map-console">
+        <div class="map-console-group" id="basemap-controls"></div>
+        <div class="map-console-group">
+          <button class="console-btn" id="btn-bloom" type="button" aria-pressed="false">
+            Risk bloom
+          </button>
+          <button class="console-btn" id="btn-patrol" type="button" aria-pressed="false">
+            Patrol route
+          </button>
         </div>
+        <label class="map-lens" for="hour-lens">
+          <span class="map-lens-key">Hour lens</span>
+          <input type="range" id="hour-lens" min="0" max="24" step="1" value="24" />
+          <b id="hour-lens-label">all hours</b>
+        </label>
       </div>
 
-      <section class="grid dash-split reveal">
-        <div class="card" style="padding: 0.65rem;">
-          <div class="map map-lg" id="map"></div>
-          <p class="hint" style="margin: 0.65rem 0 0.15rem;">
-            Markers: grey unverified · <span style="color: #2fe0a8;">green corroborated</span> ·
-            <span style="color: #ffcf6b;">amber possible duplicate</span>. Amber circles are hotspots
-            (DBSCAN, 150 m radius, minimum 2 reports). Press “I saw this too” on a hotspot to confirm
-            it as a second witness.
-          </p>
-        </div>
-        <div class="card hotspots-card">
-          <h3>Hotspots</h3>
-          <p class="hint" style="margin-bottom: 0.7rem;">Click one to zoom the map.</p>
+      <div class="map-split">
+        <div class="map" id="map"></div>
+        <aside class="map-aside">
+          <h2 class="aside-title">Hotspots <span>ranked</span></h2>
+          <p class="hint">Click one to zoom the map.</p>
           <ul class="list" id="hotspot-list">
             <li class="list-item"><span>Loading…</span></li>
           </ul>
-        </div>
-      </section>
+          <p class="map-legend">
+            <span class="swatch swatch-unverified"></span>unverified ·
+            <span class="swatch swatch-corroborated"></span>corroborated ·
+            <span class="swatch swatch-duplicate"></span>possible duplicate.<br>
+            <span class="swatch swatch-hotspot"></span>Amber dashed ring: DBSCAN cluster, minimum
+            2 reports — schematic at city zoom, the true 150 m radius from zoom 15.
+            <strong>Hour lens</strong> narrows reports and the bloom to a three-hour window. Every
+            marker is plotted from stored coordinates only.
+          </p>
+        </aside>
+      </div>
+    </section>
 
-      <section class="section reveal">
-        <div class="card forecast-card">
-          <div class="row-between" style="align-items: baseline;">
-            <h3 style="margin-bottom: 0.2rem;">Next 3 hours</h3>
-            <span class="hint mono" id="forecast-window">—</span>
-          </div>
-          <p class="hint">
-            Each corridor's past reports, laid over the clock and read forward. The confidence
-            number is honest about thin evidence — three reports is not a prophecy.
-          </p>
-          <div class="forecast-grid" id="forecast-list">
-            <p class="hint">Loading…</p>
-          </div>
-          <p class="hint mono" style="font-size: 0.68rem; margin-top: 0.8rem;">
-            method = smoothed time-of-day share × reports × 10 + witness trust × 2 + night exposure
-          </p>
-        </div>
-      </section>
+    <dl class="data-bar" aria-label="Report totals">
+      <div class="data-cell stat-total">
+        <dt>Reports</dt>
+        <dd id="stat-total">–</dd>
+      </div>
+      <div class="data-cell">
+        <dt>Hotspots</dt>
+        <dd id="stat-hotspots">–</dd>
+      </div>
+      <div class="data-cell">
+        <dt>Corroborated</dt>
+        <dd id="stat-corroborated">–</dd>
+      </div>
+      <div class="data-cell">
+        <dt>Unverified</dt>
+        <dd id="stat-unverified">–</dd>
+      </div>
+    </dl>
 
-      <section class="section grid grid-2 reveal">
-        <div class="card corridors-card">
-          <div class="row-between" style="align-items: baseline;">
-            <h3 style="margin-bottom: 0.2rem;">Danger corridors</h3>
-            <span class="hint">named stretches</span>
-          </div>
-          <p class="hint">
-            The same reports, read as roads instead of dots. Ranked from the place names citizens typed.
-          </p>
-          <ol class="corridor-list" id="corridor-list">
-            <li class="list-item"><span>Loading…</span></li>
-          </ol>
-          <p class="hint mono" style="font-size: 0.68rem; margin-top: 0.8rem;">
-            score = reports×10 + witness trust×6 + night share×8 + recency ·
-            witness trust: 1st confirmation 0.5, 3rd+ 1.0
-          </p>
-        </div>
-        <div class="card clock-card">
-          <h3 style="margin-bottom: 0.2rem;">Risk clock</h3>
-          <p class="hint">Each spoke is one hour of the day, sized by saved reports.</p>
-          <svg class="clock" id="clock" viewBox="0 0 260 260" role="img" aria-label="24 hour incident clock"></svg>
-          <p class="hint" id="clock-note"></p>
-        </div>
-      </section>
+    <section class="signal-line" id="now-strip" aria-live="polite">
+      <span class="signal-tag">Next 3 hours</span>
+      <span id="now-text">Reading the saved reports…</span>
+    </section>
 
-      <section class="section grid grid-2 reveal">
-        <div class="card">
-          <h3>Reports by hour of day</h3>
-          <p class="hint">From each saved report's timestamp.</p>
-          <svg class="chart" id="chart" viewBox="0 0 520 200" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Bar chart of reports per hour"></svg>
-          <div id="band-list" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.7rem;"></div>
+    <section class="section">
+      <div class="module">
+        <div class="row-between" style="align-items: baseline;">
+          <h3>Expected risk, next 3 hours</h3>
+          <span class="hint mono" id="forecast-window">—</span>
         </div>
-        <div class="card">
-          <h3>Category breakdown</h3>
-          <p class="hint">What citizens are reporting.</p>
-          <ul class="list" id="category-list">
-            <li class="list-item"><span>Loading…</span></li>
-          </ul>
-          <p class="hint" style="margin-top: 0.8rem;">
-            Possible duplicates: <strong id="stat-duplicates">–</strong> — flagged for review, never deleted.
-          </p>
+        <p class="hint">
+          Each corridor's past reports laid over the clock and read forward. The confidence figure
+          is deliberately conservative — three reports is not a forecast.
+        </p>
+        <div class="forecast-grid" id="forecast-list">
+          <p class="hint">Loading…</p>
         </div>
-      </section>
+        <p class="method-note">
+          index = smoothed time-of-day share × reports × 10 + witness trust × 2 + night exposure
+        </p>
+      </div>
+    </section>
 
-      <p class="footer">
-        Clustering parameters: haversine distance, eps = 150 m, minimum 2 reports. Duplicate rule:
-        ≤ 300 m, same category, within 60 minutes, ≥ 50% text similarity.
-      </p>
-    </main>
-  </div>
+    <section class="section grid grid-2">
+      <div class="module">
+        <div class="row-between" style="align-items: baseline;">
+          <h3>Danger corridors</h3>
+          <span class="hint">named stretches</span>
+        </div>
+        <p class="hint">
+          The same reports read as roads instead of dots, ranked from the place names citizens typed.
+        </p>
+        <ol class="corridor-list" id="corridor-list">
+          <li class="list-item"><span>Loading…</span></li>
+        </ol>
+        <p class="method-note">
+          score = reports×10 + witness trust×6 + night share×8 + recency · witness trust: first
+          confirmation 0.5, third and beyond 1.0
+        </p>
+      </div>
+
+      <div class="module">
+        <h3>Risk clock</h3>
+        <p class="hint">Each spoke is one hour of the day, sized by saved reports.</p>
+        <svg class="clock" id="clock" viewBox="0 0 260 260" role="img" aria-label="24 hour incident clock"></svg>
+        <p class="hint" id="clock-note"></p>
+      </div>
+    </section>
+
+    <section class="section grid grid-2">
+      <div class="module">
+        <h3>Reports by hour of day</h3>
+        <p class="hint">From each saved report's timestamp, in the reporting timezone.</p>
+        <svg class="chart" id="chart" viewBox="0 0 520 200" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Bar chart of reports per hour"></svg>
+        <div id="band-list" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px;"></div>
+      </div>
+
+      <div class="module">
+        <h3>Category breakdown</h3>
+        <p class="hint">What citizens are reporting.</p>
+        <ul class="list" id="category-list">
+          <li class="list-item"><span>Loading…</span></li>
+        </ul>
+        <p class="hint" style="margin-top: 12px;">
+          Possible duplicates: <strong id="stat-duplicates">–</strong> — flagged for review, never deleted.
+        </p>
+      </div>
+    </section>
+
+    <section class="section grid grid-2">
+      <div class="module">
+        <div class="row-between" style="align-items: baseline;">
+          <h3>Rising this week</h3>
+          <span class="hint">7-day delta per corridor</span>
+        </div>
+        <p class="hint">Corridors whose report count grew versus the previous week.</p>
+        <ul class="list" id="trend-list">
+          <li class="list-item"><span>Loading…</span></li>
+        </ul>
+      </div>
+
+      <div class="module">
+        <div class="row-between" style="align-items: baseline;">
+          <h3>Suggested patrol route</h3>
+          <span class="hint mono" id="patrol-km">—</span>
+        </div>
+        <p class="hint">
+          Nearest-neighbour order over the worst corridors. A starting point for traffic police,
+          not a routing solution.
+        </p>
+        <ol class="corridor-list" id="patrol-list">
+          <li class="list-item"><span>Loading…</span></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="module">
+        <div class="row-between" style="align-items: baseline;">
+          <h3>Vehicle × incident matrix</h3>
+          <span class="hint">Which vehicles do what, where</span>
+        </div>
+        <p class="hint">
+          Counts of reported vehicle types against incident categories. Empty cells are as
+          informative as full ones.
+        </p>
+        <div class="table-scroll">
+          <table id="matrix-table"><tbody><tr><td>Loading…</td></tr></tbody></table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <p>
+      Clustering: haversine distance, eps = 150 m, minimum 2 reports. Duplicate rule: same
+      category, within an accuracy-aware tolerance, inside 60 minutes, text similarity below the
+      duplicate threshold. Citizen reports only — no official verification.
+    </p>
+  </footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/js/basemap.js"></script>
   <script src="/static/js/common.js"></script>
-  <script src="/static/js/motion.js"></script>
   <script src="/static/js/dashboard.js"></script>
 </body>
 </html>
