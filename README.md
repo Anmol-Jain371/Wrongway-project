@@ -1,204 +1,146 @@
 # WRONGWAY
 
-**Speak. Report. Identify. Improve.**
+**Voice-first civic reporting for wrong-way driving. Built for Bengaluru, designed for any Indian city.**
 
-A multilingual, voice-first civic reporting platform for wrong-way driving incidents in India.
-Built for the *Public infrastructure and civic services* theme.
+A rider sees a car coming the wrong way down a one-way stretch. They cannot type. They cannot
+stop. Today that observation dies with them, and the road keeps its reputation for "accidents
+happen here" instead of a record of where they actually happen.
 
-One complete journey: **speak an incident → review what the system understood → confirm →
-save the report → watch it feed the hotspot dashboard.**
+WRONGWAY turns that moment into a report in about forty seconds: speak it in English, Kannada or
+Hindi, check what the system understood, drop a pin, submit. Neighbouring reports at the same
+stretch then become a hotspot that a ward engineer can act on, backed by report IDs rather than
+a claim.
 
----
+No account. No app install. No API keys. One command to run.
 
-## What actually works
-
-| Capability | Status |
-|---|---|
-| Voice capture with the browser Web Speech API — English `en-IN`, Kannada `kn-IN`, Hindi `hi-IN`, Tamil `ta-IN`, Telugu `te-IN`, Marathi `mr-IN` | Works in Chrome / Edge. Quality depends on the browser's speech service. |
-| Real microphone meter (getUserMedia + AnalyserNode) that moves with your voice | Works; proves the mic is live even when transcription fails |
-| Fallback chain for location and voice failures (manual pin, typed report) | Works, including a 10-second geolocation watchdog and named microphone errors |
-| "I saw this too" witness confirmation, one vote per browser | Works — a confirmed report stops being a single unverified claim |
-| Danger corridors: ranked, named stretches ("Marathahalli Bridge", "Hebbal Flyover") | Works, transparent score printed in the UI |
-| Risk clock: 24-hour incident dial with the busiest three-hour window | Works |
-| Next-3-hours forecast per corridor, with a printed confidence number | Works — smoothed time-of-day baseline, **not** a trained model |
-| Civic brief: a printable, sourced document for one corridor | Works — every count traceable to report IDs, with print/PDF styles |
-| Trust-weighted witnesses (a repeat verifier counts for more) | Works — 1st confirmation 0.5, 3rd or later 1.0 |
-| One-tap WhatsApp-ready alert text for a corridor | Works (clipboard) |
-| Editable transcript, typed report fallback, retry | Works |
-| Rule-based detection of category, vehicles and a location phrase | Works — **not** an LLM, see [Honest limitations](#honest-limitations) |
-| GPS capture with an 8-second timeout, draggable map pin fallback | Works |
-| Report saved to SQLite with a public ID (`WW-YYMMDD-XXXX`) | Works |
-| Possible-duplicate flagging (never blocks or deletes a report) | Works |
-| Hotspot clustering with DBSCAN over haversine distance | Works |
-| Dashboard reading only saved reports (map, hotspots, hourly chart, categories) | Works |
-| Report history with ID, time, location and status | Works |
-| Docker Compose launch | Files provided, **not verified on the development laptop** (Docker was unavailable — see below) |
-| Public hosted deployment | Not included; the app runs locally |
-| Automatic vehicle recognition from video, police integration, challans | Deliberately not built |
+![Overview](docs/img/overview.png)
 
 ---
 
-## Quick start (local)
+## What it does
 
-Requires Python 3.11+ (developed on 3.13).
+- **Speech to structure.** A rule-based extractor reads the transcript for a category (wrong-way,
+  wrong-side parking, signal violation, dangerous driving), vehicles and a place phrase. Every
+  field stays editable, and the method is labelled `rule_based` in the saved row. It is not an LLM
+  and the UI never pretends otherwise.
+- **Places, not pins alone.** Free-text place names are normalised (`near Marathahalli Bridge!` and
+  `marathahalli bridge` are one stretch), ranked and scored, so two strangers describing one road
+  end up reinforcing each other.
+- **Eyewitness corroboration instead of authority.** A report stops being a single unverified
+  claim when an independent citizen confirms it: same category, different wording, different
+  browser, within three hours and close enough to be the same stretch.
+- **A filing, not a dashboard screenshot.** One corridor prints as a civic brief where every
+  number can be recomputed from the report IDs printed underneath it.
 
-```bash
-pip install -r requirements.txt
-py -m app.seed            # optional: load labelled sample data
-py -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+---
 
-Open <http://127.0.0.1:8000>.
+## Run it
 
-On Windows the launcher is usually `py`; elsewhere use `python`.
-
-**No API keys, accounts or external services are required.** The database file is created
-automatically at `data/wrongway.db` (override with `WRONGWAY_DB`).
-
-### Browser requirements
-
-- **Chrome or Edge** for voice input (Web Speech API). Firefox and many mobile browsers do not
-  expose it; the app detects this and offers a typed report instead.
-- The microphone prompt must be accepted. The page opens the microphone itself before asking for
-  transcription, so a blocked or missing device produces a named message (denied, busy, no device)
-  in under a second instead of a silent button. A live level meter shows whether audio is arriving,
-  and "Type instead" is always on screen.
-- Speech recognition is usually a network service provided by the browser. Kannada and Hindi
-  quality varies, and mixed-language speech may be transcribed imperfectly — which is exactly why
-  every transcript is editable before submission.
-- Map tiles come from OpenStreetMap over the network; an offline machine shows an empty map but
-  the pin coordinates still work.
-
-### Docker (provided, unverified)
+### Docker (one command)
 
 ```bash
 docker compose up --build
 ```
 
-Then open <http://localhost:8000>. The SQLite file lives in `./data`, mounted into the container,
-so reports survive restarts.
+Then open <http://localhost:8000>. On first boot the container seeds 20 clearly-labelled sample
+reports so the dashboard is not an empty map, and stores the SQLite file in `./data` so reports
+survive a restart.
 
-> **Honesty note:** Docker was not installed on the development machine, so these files were
-> written but never executed. They are a convenience for reviewers, not a tested claim.
+> The Docker files are committed and reviewed but were **not executed on the machine this was built
+> on** (Docker was not installed there). The local path below is the one that has been run
+> end to end. If the container fails for you, that is the honest state of it, not a hidden step.
 
----
+### Local
 
-## Screens
+Requires Python 3.11+ (developed on 3.13).
 
-1. `/` — home: language choice, microphone entry point, report count, hotspot preview.
-2. `/report` — the wizard: record → review/edit → confirm → saved, with the report ID.
-3. `/dashboard` — traffic intelligence: the map workspace first, then totals and a "right now" line, hotspot circles, **danger
-   corridors**, **next-3-hours forecast**, **risk clock**, reports by hour, categories, and a witness
-   button on every hotspot.
-4. `/history` — every report with ID, time, location, verification status and witness count.
-5. `/brief?label=…` — the printable civic brief for one corridor.
-
----
-
-## How the "intelligence" works
-
-Nothing here is a trained model. The parameters are visible in code and on the dashboard footer.
-
-**Reading the text** (`app/services/extract.py`)
-A keyword table per language maps a transcript to one of five categories, a vehicle list and a
-short location phrase. First matching category wins. The result is shown as an editable
-suggestion, and every report stores `method = "rule_based"`.
-
-**Possible duplicates** (`app/services/duplicate.py`)
-Flagged when a new report is close to an existing one, has the **same category**, is **within 60
-minutes**, and the descriptions are **≥ 50 % similar** (`difflib`). The new report is still saved,
-marked `possible_duplicate`, and linked to the earlier ID. Nothing is discarded.
-
-"Close" is not a fixed number, because GPS accuracy is part of the measurement. The tolerance is
-`300 m + (radius_a + radius_b) / 2`, where each radius is the reported accuracy clamped to 15–200 m
-(unknown accuracy is treated as ordinary urban GPS). Two ±200 m fixes 390 m apart can be flagged;
-two ±10 m fixes at the same distance cannot. Every match returns `tolerance_m` and a `confidence`
-between 0 and 1, discounted by how imprecise the fixes were — a wide tolerance must not make a
-sloppy pair look certain.
-
-**Hotspots** (`app/services/hotspot.py`)
-Pure-Python DBSCAN over haversine distance with `eps = 150 m`, `min_samples = 2`. A single report
-can never become a hotspot. Output includes centroid, radius, report count, category mix, first and
-last seen, and the peak time band.
-
-**Corroboration**
-An independent report nearby (150 m base tolerance, widened by the reported accuracy) and within 3
-hours marks both as `corroborated`. Independent means three things, all enforced in code:
-**same incident category** (a parking report cannot confirm a wrong-way report), **different
-wording** (≥ 80 % text similarity is one voice, not two witnesses), and **a separate browser
-token**. Each corroboration carries its `distance_m`, `tolerance_m` and `confidence`.
-
-**Timezone**
-Timestamps are stored in UTC and analysed in one configured reporting zone — IST by default
-(`WRONGWAY_TZ_OFFSET_MINUTES=330`). Hour bands, the risk clock, by-hour counts and the `hour`
-field of every report in `/api/analytics/map` all use that zone, so a 21:00 Bengaluru report is
-"evening/night" for the server and at 21:00 for the dashboard. Analysing in UTC filed it under the
-afternoon and put the browser 5h30m out of step.
-
-**Witness confirmation** (`POST /api/reports/{id}/witness`)
-A second citizen presses "I saw this too". Each browser carries a random token, stored in
-`witness_votes` with a primary key on `(report, voter)`, so refreshing cannot inflate the count.
-One witness moves a report from `unverified` to `corroborated` and adds to its corridor score.
-This is the verification layer — no AI, no authority required, just neighbours agreeing.
-
-**Danger corridors** (`app/services/corridor.py`)
-Reports are grouped by their free-text place name after normalisation (`near Marathahalli Bridge!`
-and `marathahalli bridge` are one road). The ranking formula is printed on the dashboard:
-`score = reports×10 + witnesses×6 + night share×8 + recency`. Unlabelled reports are never ranked.
-
-**Risk clock** (`GET /api/analytics/clock`)
-24 hourly buckets from stored timestamps, plus the busiest three consecutive hours, wrapping past
-midnight, and the night share (20:00–06:00).
-
-**Forecast** (`app/services/forecast.py`)
-A circularly smoothed share of past reports per hour of the day, scored forward over the next 1–6
-hours. Confidence = `reports/(reports+5) × peakedness`, so one report can never present itself as
-a prediction (its confidence stays under 0.2). Scores are normalised to a 0–100 index for display,
-with raw values kept in the payload. The method string is returned with the data.
-
-**Civic brief** (`GET /api/analytics/brief?label=…`)
-One corridor as a document: the facts, the exact score arithmetic, a table of report IDs with
-timestamps, and one suggested next step for a ward engineer. The page prints to a clean PDF. It is
-the chain from a citizen's voice to something a municipal office can file.
-
-**The map** (`GET /api/analytics/map`)
-One call for the whole map view. It returns `reports` (id, lat, lng, category, status, description,
-timestamp, vehicles), `hotspots` (the same clusters as `/hotspots`) and `bounds`, so a client can
-place markers and fit the view without a second request. `status` and `category` narrow it.
-
-```json
-{
-  "count": 22,
-  "reports": [{"public_id": "WW-261127-FE0A", "lat": 13.0289, "lng": 77.5546,
-               "category": "wrong_side_parking", "status": "corroborated", "created_at": "…"}],
-  "hotspots": [{"lat": 12.917, "lng": 77.622, "count": 3, "radius_m": 96, "peak_band": "night"}],
-  "bounds": {"min_lat": 12.86, "max_lat": 13.06, "min_lng": 77.44, "max_lng": 77.70}
-}
+```bash
+pip install -r requirements.txt
+python -m app.seed                        # optional: 20 labelled sample reports
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### The map
+On Windows the launcher is usually `py` instead of `python`. The database is created automatically
+at `data/wrongway.db`; set `WRONGWAY_DB` to put it elsewhere. Interactive API docs:
+<http://127.0.0.1:8000/docs>.
 
-The dashboard and the report screen open on a light street map, because the product is read as a
-map of roads: road geometry and place names lead, and the map is a working instrument rather than
-a decorated background. Satellite imagery is one switch away in the map console.
+**Browser note.** Voice input needs Chrome or Edge (Web Speech API). Firefox and many mobile
+browsers do not expose it; the app detects that and offers a typed report instead. Kannada and
+Hindi recognition quality depends on the browser's speech service, which is exactly why the
+transcript is always editable before anything is saved.
 
-| Element | What it does |
-|---|---|
-| **Basemap** | OpenStreetMap, drawn with a light, low-saturation grade (`saturate(.42) contrast(.94) brightness(1.06)`) so markers and hotspot circles stay the strongest thing on screen. |
-| **Satellite** | Optional, via the console switch: Esri World Imagery (Maxar/GeoEye/Earthstar) first, an Esri Clarity mirror second, the ESA **Copernicus Sentinel-2** cloudless 10 m mosaic third. Place names come from Esri's reference layer. |
-| **Failover** | If an orbital provider returns no tiles (blocked network, outage), the client rotates to the next source and says so in the HUD. If every orbital source fails it falls back to the street map with the reason printed. |
-| **Night grade** | A cold, pulled-down colour grade for satellite imagery only. On the street map the control is disabled rather than pretending to do something. |
-| **Instrument HUD** | Which basemap and sensor is on screen, the **eye altitude** implied by the current zoom (`ground resolution × viewport height` through a 50° field of view), and the coordinate under the cursor. |
-| **Risk bloom** | A hand-written canvas density layer (no heatmap plugin) that splats each report as a radial gradient above the imagery and under the markers. Redrawn on every view change. |
-| **Hour lens** | A three-hour window slider. It dims every report outside the window, prints how many remain, and narrows the bloom to that window — the risk clock applied to geography. |
-| **Patrol route** | The nearest-neighbour stop order drawn on the imagery as a dashed line with numbered stops, so the ranked list in the panel can be seen on the ground. |
-| **Corridor focus** | Each ranked corridor has a **Map** button that flies to its centroid. |
+---
 
-Imagery is fetched straight from the tile services over HTTPS; no key, account or proxy is involved.
-All providers publish their own attribution, which Leaflet renders on the map.
+## The four screens
 
-**Time bands**
-Morning 06–10, afternoon 10–16, evening 16–20, night 20–06.
+### 1. Report an incident — `/report`
+
+![Report flow](docs/img/report.png)
+
+Record, review, confirm, saved. The microphone opens the device itself (`getUserMedia` plus an
+analyser node), so a blocked, busy or missing mic produces a named error in under a second instead
+of a dead button. The transcript is a draft: the user edits it, corrects the category, and only
+then submits. A typed report is a first-class path, not a fallback apology.
+
+### 2. Traffic intelligence — `/dashboard`
+
+![Dashboard](docs/img/dashboard.png)
+
+Every marker is a stored row; nothing on this screen is simulated. The map is the workspace and
+carries the console: light street basemap with an OSM failover, optional satellite, a hand-written
+canvas risk bloom, an hour lens that dims reports outside a three-hour window, and the patrol stop
+order drawn on the imagery. Hotspot panels are ranked, and each one carries an "I saw this too"
+button.
+
+### 3. History — `/history`
+
+![Report history](docs/img/history.png)
+
+Every submission keeps its public ID (`WW-YYMMDD-XXXX`), time in IST, coordinates, category,
+verification status and witness count. Sample rows are labelled `SAMPLE` everywhere they appear.
+
+### 4. Civic brief — `/brief?label=Marathahalli%20Bridge`
+
+![Civic brief](docs/img/brief.png)
+
+One stretch as a document: what citizens reported, the exact score arithmetic, a table of report
+IDs with timestamps, and one suggested next step for a ward engineer. It prints to a clean PDF, so
+the chain from a rider's voice to something a municipal office can file has no unverifiable step
+in the middle.
+
+---
+
+## How the analysis works
+
+Nothing here is a trained model. Each parameter is visible in code and, where it matters, printed
+on the screen that uses it.
+
+| Mechanism | Rule | Where |
+|---|---|---|
+| Category, vehicles, place | Keyword tables per language, first match wins, stored as `rule_based` | `app/services/extract.py` |
+| Possible duplicate | Same category, within 60 min, descriptions ≥ 50% similar, inside `300 m + (r₁+r₂)/2` | `app/services/duplicate.py` |
+| Accuracy-aware distance | Each reported GPS radius clamped to 15–200 m; unknown accuracy treated as ordinary urban GPS | `app/services/duplicate.py` |
+| Corroboration | Independent report within 3 h, same category, < 80% text similarity, different browser token | `app/services/reports.py` |
+| Hotspots | Pure-Python DBSCAN over haversine distance, `eps = 150 m`, `min_samples = 2` | `app/services/hotspot.py` |
+| Corridor rank | `reports×10 + weighted witnesses×6 + night share×8 + recency` | `app/services/corridor.py` |
+| Forecast | Smoothed time-of-day share scored forward, confidence `reports/(reports+5) × peakedness` | `app/services/forecast.py` |
+| Time bands | Morning 06–10, afternoon 10–16, evening 16–20, night 20–06, analysed in IST | `app/services/timeutil.py` |
+
+Three decisions worth calling out:
+
+**A wide tolerance must not look like certainty.** Duplicate and corroboration matches return
+`distance_m`, `tolerance_m` and a `confidence` discounted by how imprecise the two fixes were. Two
+±200 m fixes 390 m apart can match; two ±10 m fixes at the same distance cannot, because one is a
+guess about a neighbourhood and the other is the same junction.
+
+**Timestamps are stored in UTC and analysed in IST.** Hour bands, the risk clock, by-hour counts and
+the map's `hour` field all use one configured reporting zone (`WRONGWAY_TZ_OFFSET_MINUTES`, default
+330). Analysing in UTC filed a 21:00 Bengaluru report under the afternoon and put every label five
+and a half hours out of step with the person reading it.
+
+**A thin corridor is structurally unable to present itself as a prediction.** Forecast confidence
+is gated by report count, so a first report on a new road cannot produce a confident number, no
+matter how it scores.
 
 ---
 
@@ -206,27 +148,23 @@ Morning 06–10, afternoon 10–16, evening 16–20, night 20–06.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/health` | Liveness |
-| `POST` | `/api/extract` | Rule-based preview of a transcript |
-| `POST` | `/api/reports` | Save a report; returns `public_id` and status |
+| `GET` | `/api/health` | Liveness and version |
+| `POST` | `/api/extract` | Preview the rule-based reading of a transcript |
+| `POST` | `/api/reports` | Save a report, get its `public_id` and status |
 | `GET` | `/api/reports?limit=&status=&category=` | List reports, newest first |
 | `GET` | `/api/reports/{public_id}` | One report |
-| `GET` | `/api/analytics/summary` | Counts by status, language, category |
-| `GET` | `/api/analytics/hotspots?eps_m=&min_samples=` | Clusters |
+| `POST` | `/api/reports/{public_id}/witness` | Confirm a report you saw too (once per browser) |
+| `GET` | `/api/analytics/summary` | Counts by status, language and category |
+| `GET` | `/api/analytics/map?status=&category=` | Report coordinates, hotspot clusters and bounds in one call |
+| `GET` | `/api/analytics/hotspots?eps_m=&min_samples=` | Clusters with centroid, radius, count, peak band |
 | `GET` | `/api/analytics/by-hour` | 24 buckets and named time bands |
-| `POST` | `/api/reports/{public_id}/witness` | Confirm a report you saw too (one per browser) |
-| `GET` | `/api/analytics/corridors?limit=` | Ranked named stretches (trust-weighted) |
-| `GET` | `/api/analytics/clock` | 24-hour dial plus busiest window |
-| `GET` | `/api/analytics/forecast?horizon=` | Per-corridor risk over the next hours, with confidence |
-| `GET` | `/api/analytics/brief?label=` | Printable civic brief with sourced report IDs |
-| `GET` | `/api/analytics/map?status=&category=` | The map view: report coordinates, hotspot clusters and bounds in one call |
-| `GET` | `/api/analytics/trends` | Per-corridor counts this week versus last week |
+| `GET` | `/api/analytics/clock` | 24-hour dial plus the busiest three-hour window |
+| `GET` | `/api/analytics/corridors?limit=` | Ranked named stretches |
+| `GET` | `/api/analytics/forecast?horizon=` | Per-corridor risk for the next hours, with confidence |
+| `GET` | `/api/analytics/trends` | This week against last week, per corridor |
 | `GET` | `/api/analytics/patrol-route?limit=` | Nearest-neighbour stop order over the worst corridors |
 | `GET` | `/api/analytics/matrix` | Vehicle × category counts |
-
-Interactive docs: <http://127.0.0.1:8000/docs>
-
-Example:
+| `GET` | `/api/analytics/brief?label=` | The printable brief, with sourced report IDs |
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/reports \
@@ -234,99 +172,86 @@ curl -X POST http://127.0.0.1:8000/api/reports \
   -d '{"description":"Two bikes from the wrong side near the main junction","language":"en-IN","lat":12.9172,"lng":77.6229,"location_source":"gps"}'
 ```
 
+The API accepts six languages (`en-IN`, `kn-IN`, `hi-IN`, `ta-IN`, `te-IN`, `mr-IN`); the interface
+offers English, Kannada and Hindi, because those are the three the target corridors are reported
+in and a longer menu in a moving vehicle is not a kindness.
+
 ---
 
 ## Tests
 
 ```bash
-py -m pytest
+python -m pytest
 ```
 
-89 tests cover: create/read round trip, ID format and uniqueness, validation (blank text, bad
-coordinates, unknown language), ordering, duplicate rules (distance, category, time, similarity,
-accuracy tolerance), corroboration (same-category requirement, text-independence, confidence
-ordering), witness confirmation (including the same device counting once), haversine sanity,
-DBSCAN clustering and hotspot summaries, corridor normalisation and ranking, trust-weighted
-witnesses, the forecast (full-day surface, low confidence on one report, ranks, shares), the civic
-brief (real IDs quoted, 404 for unknown places), the risk clock peak window, reporting-zone hour
-bands against UTC, landmark noise ("bus stop" is not a bus), and extraction of category, vehicles
-and location phrases across English, Kannada, Hindi, Tamil, Telugu and Marathi.
+89 tests, no network and no browser required. They cover the create/read round trip and ID format,
+validation (blank text, bad coordinates, unknown language), duplicate rules across distance,
+category, time, similarity and GPS accuracy, corroboration (same-category requirement,
+text-independence, confidence ordering), witness voting including one vote per device, haversine
+and DBSCAN sanity, corridor normalisation and ranking, trust-weighted witnesses, forecast
+confidence and rank order, the civic brief quoting real report IDs, the IST reporting-zone hour
+bands, and extraction of category, vehicles and place phrases in all six languages.
 
 ---
 
-## Repository layout
+## Layout
 
 ```
 app/
-  main.py            FastAPI app, page routes, static mount
-  database.py        SQLite schema and connection helpers
-  models.py          Pydantic validation
-  seed.py            Loads labelled sample reports
+  main.py              FastAPI app, page routes, static mount
+  database.py          SQLite schema and connection helpers
+  models.py            Pydantic validation and allowed values
+  seed.py              Loads the labelled sample reports
   routes/
-    reports.py       Create/list/get + extraction preview
-    analytics.py     Summary, hotspots, by-hour
+    reports.py         Create, list, get, witness, extraction preview
+    analytics.py       Summary, map, hotspots, corridors, clock, forecast, brief
   services/
-    extract.py       Keyword extraction (en / kn / hi / ta / te / mr)
-    duplicate.py     Duplicate and corroboration rules
-    hotspot.py       Haversine + DBSCAN + cluster summaries
-    corridor.py      Named-place grouping and corridor risk scores
-    forecast.py      Time-of-day risk surface and confidence
-    timeutil.py      Timestamps and time bands
+    extract.py         Keyword extraction in six languages
+    duplicate.py       Duplicates and corroboration, accuracy-aware
+    hotspot.py         Haversine, DBSCAN and cluster summaries
+    corridor.py        Place normalisation and corridor scores
+    forecast.py        Time-of-day risk surface and confidence
+    timeutil.py        Timestamps, IST conversion and time bands
   static/
-    index.html report.html dashboard.html history.html
-    css/style.css
-    js/ common.js voice.js report.js dashboard.js history.js
+    *.html             Five pages, one design system
+    css/style.css      Tokens, layout, print rules
+    js/                common, voice, report, dashboard, history, brief, basemap
 data/
-  sample_reports.json  Labelled demo data (is_sample = 1)
+  sample_reports.json  Labelled demo data, always shown as sample
+docs/img/              Screenshots for this README
 tests/
 Dockerfile  docker-compose.yml  requirements.txt  .env.example
 ```
 
 ---
 
-## Safety
+## Limits
 
-Every page carries the same warning: report only after stopping safely, or let a passenger report.
-The app never prompts anyone to interact with it while driving.
-
-## The four mechanisms that are ours
-
-Written down here because they are the parts worth protecting and pitching.
-
-1. **Corridor normalisation→ranking.** Free-text place names in six scripts are normalised to one
-   comparable key, so two strangers describing one road become one ranked stretch. The score
-   (`reports×10 + weighted witnesses×6 + night share×8 + recency`) is printed, not hidden.
-2. **Trust-weighted corroboration.** Each browser carries one voting token; a token that has
-   confirmed several different reports counts for more (0.5 → 0.75 → 1.0). One drive-by tap
-   cannot carry the same weight as a repeat verifier, and a single report never becomes confirmed.
-3. **Confidence-gated forecasting.** A circularly smoothed time-of-day share, scored forward, with
-   `reports/(reports+5) × peakedness` as confidence. The gate is the point: thin evidence is
-   structurally unable to present itself as a prediction.
-4. **Provenance brief.** A one-corridor document whose every number can be recomputed from the
-   report IDs printed in it, styled to print as a civic filing. Voice → triage → ranked road →
-   filed document, with no unverifiable step in between.
-
-> None of these is a trained model, and the README says so wherever they appear. If you file for
-> a patent or a design registration, get a professional to check novelty and prior art — this list
-> is an engineering record, not legal advice.
-
-## Honest limitations
-
+- **Citizen reports are not verified incidents.** Statuses are `unverified`, `corroborated` or
+  `possible_duplicate`. Nothing here is an official record and no traffic authority is integrated.
 - **Voice depends on the browser.** Recognition availability and Kannada/Hindi accuracy vary by
-  browser, OS and network. The product treats the transcript as a draft the user must confirm.
-- **Extraction is keyword-based**, so unusual phrasing falls back to `other` and `unknown` vehicles.
-  This is visible in the UI rather than hidden behind an "AI" label.
-- **Citizen reports are not verified incidents.** Statuses are `unverified`, `corroborated`
-  (independent repeat nearby) or `possible_duplicate`. No traffic authority is integrated.
-- **Single-machine SQLite.** Fine for a prototype; not a multi-user service.
-- **Hotspots are descriptive**, not predictive. They summarise where reports cluster.
-- **The forecast is a time-of-day baseline**, not a traffic model. It learns only "this stretch had
-  reports at these hours before". A new road, a diversion or a one-off event will not be anticipated,
-  and confidence is deliberately low while a corridor has few reports.
-- Docker files exist but were not executed here (Docker was not installed).
+  browser, OS and network. The transcript is a draft the user confirms.
+- **Extraction is keyword-based.** Unusual phrasing falls back to `other` and `unknown` vehicles,
+  and the UI says so rather than hiding it behind an "AI" badge.
+- **Single-machine SQLite.** Correct for a prototype and for one ward's worth of reports, not a
+  multi-tenant service.
+- **Hotspots are descriptive.** They summarise where reports cluster; they do not observe traffic.
+- **The forecast is a time-of-day baseline.** A new road, a diversion or a one-off event will not be
+  anticipated.
+- **Witness identity is a random browser token.** It stops a refresh inflating a count and makes
+  repeat verification worth more, but a determined person with two browsers can still vote twice.
+  Server-issued device tokens and rate limiting are the next step, not a shipped claim.
+- **Docker was not executed on the build machine.** See the note under Run it.
 
-## Sample data
+---
 
-`py -m app.seed` inserts 20 reports around Bengaluru with `is_sample = 1`. The UI labels them
-**sample**, and the dashboard states how many reports are sample versus submitted through the app.
-Reset with `py -m app.seed --reset`.
+## Safety and sample data
+
+Every page repeats the same warning: report only after stopping safely, or let a passenger report.
+Nothing in the product asks anyone to touch a screen while driving.
+
+`python -m app.seed` inserts 20 reports around Bengaluru with `is_sample = 1`. The interface labels
+them **sample** wherever they appear, and the dashboard states how many of its rows are sample
+against submitted. `python -m app.seed --reset` reloads them.
+
+Built for the *Public infrastructure and civic services* theme. Bengaluru, Karnataka.
