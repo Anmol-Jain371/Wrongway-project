@@ -56,9 +56,15 @@ class ExtractIn(BaseModel):
 
 
 class WitnessIn(BaseModel):
-    """A second citizen confirming a report they saw too."""
+    """A second citizen confirming a report they saw too.
 
-    voter: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    `voter` is the older browser-side token and is still accepted so a client
+    that has not fetched a device token can confirm. When the request carries a
+    server-signed `X-Wrongway-Device` header, that identity wins.
+    """
+
+    voter: str | None = Field(default=None, min_length=8, max_length=64,
+                             pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class ExtractionOut(BaseModel):

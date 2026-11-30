@@ -8,9 +8,11 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Query
 
 from ..database import db
+from ..services import evidence
 from ..services.corridor import build_corridors, normalise_label
 from ..services.forecast import build_forecast
 from ..services.hotspot import build_hotspots, haversine_m
+from ..services.stability import stability
 from ..services.timeutil import BANDS, band_counts, hour_of_iso, parse_iso, tz_label
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
@@ -42,6 +44,23 @@ def _votes_by_report(conn) -> dict[str, list[str]]:
     for row in conn.execute("SELECT report_public_id, voter FROM witness_votes").fetchall():
         votes.setdefault(row["report_public_id"], []).append(row["voter"])
     return votes
+
+
+def _rate_clusters(rows: list[dict], clusters: list[dict], eps_m: float,
+                   min_samples: int, limit: int = 6) -> list[dict]:
+    """Attach a parameter-stability score to the busiest clusters.
+
+    Re-clustering six times is cheap at a ward's worth of reports and too
+    expensive at a city's, so the check is capped rather than silently slow.
+    """
+    if len(rows) > 300 or not clusters:
+        return clusters
+    by_id = {row["public_id"]: row for row in rows}
+    for spot in clusters[:limit]:
+        members = [by_id[pid] for pid in spot.get("report_ids", []) if pid in by_id]
+        if len(members) >= 2:
+            spot["stability"] = stability(members, rows, eps_m, min_samples)
+    return clusters
 
 
 def _rows_with_voters(conn) -> tuple[list[dict], dict[str, float]]:
@@ -84,13 +103,16 @@ def hotspots(eps_m: float = EPS_METRES, min_samples: int = MIN_SAMPLES) -> dict:
         rows = _all_rows(conn)
     clusters = build_hotspots(rows, eps_m=max(25.0, min(eps_m, 2000.0)),
                               min_samples=max(2, min(min_samples, 10)))
+    clusters = _rate_clusters(rows, clusters, eps_m, min_samples)
     return {
         "count": len(clusters),
         "eps_m": eps_m,
         "min_samples": min_samples,
         "hotspots": clusters,
         "note": "Hotspots need at least two citizen reports within the radius; "
-                "a single report is never shown as an area-level problem.",
+                "a single report is never shown as an area-level problem. Each one is "
+                "re-clustered at 100/150/200 m and 2/3 reports to show whether it "
+                "survives a change of parameters.",
     }
 
 
@@ -172,6 +194,21 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
         for row in sorted(members, key=lambda item: item["created_at"], reverse=True)
     ]
 
+    # The brief prints the ledger state so a reader can check the document was
+    # not assembled from edited rows, and whether the stretch survives a change
+    # of clustering parameters.
+    clusters = _rate_clusters(rows, build_hotspots(rows, EPS_METRES, MIN_SAMPLES),
+                              EPS_METRES, MIN_SAMPLES, limit=12)
+    member_ids = {row["public_id"] for row in members}
+    stretch = next((spot for spot in clusters
+                    if len(member_ids & set(spot.get("report_ids", []))) >= 2), None)
+    with db() as conn:
+        ledger = evidence.verify(conn)
+    ledger_line = (
+        f"Evidence chain: {ledger['entries']} entries, head {ledger['head'][:12]}…, "
+        + ("verified" if ledger["verified"] else
+           f"BROKEN at entry {ledger['broken']['seq']} ({ledger['broken']['reason']})")
+    )
     lines = [
         f"WRONGWAY civic brief — {corridor['label']}",
         f"Prepared {prepared} from crowd reports. Not an official record.",
@@ -187,6 +224,8 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
         f"Risk score {corridor['risk_score']} = {corridor['count']} reports x10 + "
         f"{corridor['witness_trust']} weighted witnesses x6 + "
         f"{round(corridor['night_share'] * 100)}% night x8 + recency",
+        "",
+        ledger_line,
         "",
         "Reports",
     ]
@@ -210,6 +249,8 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
         "witnesses": corridor["witnesses"],
         "prepared": prepared,
         "facts": facts,
+        "evidence": ledger,
+        "stability": stretch.get("stability") if stretch else None,
         "score_line": score_line,
         "action": action,
         "window": window,
@@ -299,7 +340,8 @@ def map_view(status: str = "all", category: str = "all") -> dict:
             "vehicles": vehicles,
         })
 
-    hotspots = build_hotspots(rows, EPS_METRES, MIN_SAMPLES)
+    hotspots = _rate_clusters(rows, build_hotspots(rows, EPS_METRES, MIN_SAMPLES),
+                              EPS_METRES, MIN_SAMPLES)
     bounds = None
     if rows:
         lats = [row["lat"] for row in rows]

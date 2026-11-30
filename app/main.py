@@ -14,8 +14,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .database import init_db
-from .routes import analytics, reports
+from .database import db, init_db
+from .routes import analytics, evidence, reports
+from .services import evidence as ledger
 
 STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 
@@ -23,6 +24,10 @@ STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    # Reports saved before the evidence chain existed get their entries now, in
+    # the order they were made, so the brief never shows a partial ledger.
+    with db() as conn:
+        ledger.ensure_chain(conn)
     yield
 
 
@@ -48,6 +53,7 @@ class LiveStaticFiles(StaticFiles):
 
 app.include_router(reports.router)
 app.include_router(analytics.router)
+app.include_router(evidence.router)
 app.mount("/static", LiveStaticFiles(directory=STATIC_DIR), name="static")
 
 

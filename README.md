@@ -31,6 +31,9 @@ No account. No app install. No API keys. One command to run.
   browser, within three hours and close enough to be the same stretch.
 - **A filing, not a dashboard screenshot.** One corridor prints as a civic brief where every
   number can be recomputed from the report IDs printed underneath it.
+- **A record that shows when it was altered.** Every saved report and witness confirmation is
+  appended to a keyed hash chain, and `/api/evidence/chain` recomputes it. One edited description
+  breaks the chain at that entry, and the brief prints the head it was built from.
 
 ---
 
@@ -125,6 +128,9 @@ on the screen that uses it.
 | Corridor rank | `reports×10 + weighted witnesses×6 + night share×8 + recency` | `app/services/corridor.py` |
 | Forecast | Smoothed time-of-day share scored forward, confidence `reports/(reports+5) × peakedness` | `app/services/forecast.py` |
 | Time bands | Morning 06–10, afternoon 10–16, evening 16–20, night 20–06, analysed in IST | `app/services/timeutil.py` |
+| Witness identity | Server-signed device token (`w1.<id>.<hmac>`), 12 confirmations per device per hour | `app/services/tokens.py` |
+| Evidence ledger | `hₙ = HMAC-SHA256(key, kind \| ref \| hₙ₋₁ \| payload)`, key held beside the database | `app/services/evidence.py` |
+| Cluster stability | Each hotspot re-clustered at 100/150/200 m × 2/3 reports; kept/6 printed on the row | `app/services/stability.py` |
 
 Three decisions worth calling out:
 
@@ -142,6 +148,12 @@ and a half hours out of step with the person reading it.
 is gated by report count, so a first report on a new road cannot produce a confident number, no
 matter how it scores.
 
+**A cluster has to survive its own parameters.** `eps = 150 m` is a judgement call, so every hotspot
+is re-clustered six times across 100/150/200 m and 2/3 reports and matched by member overlap. The
+row prints `6/6 settings` when the same reports group at every setting and `1/6` when the cluster
+only exists at one radius. A hotspot that disappears at 100 m is a threshold, not a road, and the
+interface says so instead of hiding it behind a confident-looking circle.
+
 ---
 
 ## API
@@ -153,10 +165,13 @@ matter how it scores.
 | `POST` | `/api/reports` | Save a report, get its `public_id` and status |
 | `GET` | `/api/reports?limit=&status=&category=` | List reports, newest first |
 | `GET` | `/api/reports/{public_id}` | One report |
-| `POST` | `/api/reports/{public_id}/witness` | Confirm a report you saw too (once per browser) |
+| `POST` | `/api/reports/{public_id}/witness` | Confirm a report you saw too (once per device identity) |
+| `POST` | `/api/devices` | Mint a server-signed device token |
+| `GET` | `/api/evidence/chain?limit=` | Recompute the whole ledger; reports the first broken entry |
+| `GET` | `/api/evidence/report/{public_id}` | The chain entry for one report, plus its witness entries |
 | `GET` | `/api/analytics/summary` | Counts by status, language and category |
 | `GET` | `/api/analytics/map?status=&category=` | Report coordinates, hotspot clusters and bounds in one call |
-| `GET` | `/api/analytics/hotspots?eps_m=&min_samples=` | Clusters with centroid, radius, count, peak band |
+| `GET` | `/api/analytics/hotspots?eps_m=&min_samples=` | Clusters with centroid, radius, count, peak band, parameter stability |
 | `GET` | `/api/analytics/by-hour` | 24 buckets and named time bands |
 | `GET` | `/api/analytics/clock` | 24-hour dial plus the busiest three-hour window |
 | `GET` | `/api/analytics/corridors?limit=` | Ranked named stretches |
@@ -184,13 +199,16 @@ in and a longer menu in a moving vehicle is not a kindness.
 python -m pytest
 ```
 
-89 tests, no network and no browser required. They cover the create/read round trip and ID format,
+104 tests, no network and no browser required. They cover the create/read round trip and ID format,
 validation (blank text, bad coordinates, unknown language), duplicate rules across distance,
 category, time, similarity and GPS accuracy, corroboration (same-category requirement,
-text-independence, confidence ordering), witness voting including one vote per device, haversine
-and DBSCAN sanity, corridor normalisation and ranking, trust-weighted witnesses, forecast
-confidence and rank order, the civic brief quoting real report IDs, the IST reporting-zone hour
-bands, and extraction of category, vehicles and place phrases in all six languages.
+text-independence, confidence ordering), witness voting including one vote per device, the device
+token round trip and its forged-token 401, the twelve-an-hour device limit, the evidence chain
+(verifies fresh, breaks on an edited description, breaks on a deleted report, backfills older rows),
+the per-report proof endpoint, hotspot stability across the parameter grid, haversine and DBSCAN
+sanity, corridor normalisation and ranking, trust-weighted witnesses, forecast confidence and rank
+order, the civic brief quoting real report IDs, the IST reporting-zone hour bands, and extraction of
+category, vehicles and place phrases in all six languages.
 
 ---
 
@@ -205,7 +223,11 @@ app/
   routes/
     reports.py         Create, list, get, witness, extraction preview
     analytics.py       Summary, map, hotspots, corridors, clock, forecast, brief
+    evidence.py        Device issuance, ledger verification, per-report proof
   services/
+    tokens.py          Server-signed device identity and the hourly vote limit
+    evidence.py        Keyed hash chain over reports and witness votes
+    stability.py       Hotspot sensitivity across radius and seed settings
     extract.py         Keyword extraction in six languages
     duplicate.py       Duplicates and corroboration, accuracy-aware
     hotspot.py         Haversine, DBSCAN and cluster summaries
@@ -238,9 +260,19 @@ Dockerfile  docker-compose.yml  requirements.txt  .env.example
 - **Hotspots are descriptive.** They summarise where reports cluster; they do not observe traffic.
 - **The forecast is a time-of-day baseline.** A new road, a diversion or a one-off event will not be
   anticipated.
-- **Witness identity is a random browser token.** It stops a refresh inflating a count and makes
-  repeat verification worth more, but a determined person with two browsers can still vote twice.
-  Server-issued device tokens and rate limiting are the next step, not a shipped claim.
+- **Witness identity is a device, not a person.** A server-signed token and a twelve-an-hour
+  device limit make a refresh, incognito or a cleared cache worth nothing, and they make every
+  confirmation attributable. A determined person with two browsers still holds two devices; there
+  is no phone number or Aadhaar check, and inventing one would be a privacy cost this does not need.
+- **The ledger detects edits, it does not prevent them.** The chain is keyed with a file held beside
+  the database, so an edit to the database alone is caught at the exact entry. Whoever owns the
+  machine, the key and the code can rebuild the chain, and `/api/evidence/chain` reports what it
+  verified rather than claiming a blockchain guarantee.
+- **Stability is a check, not a proof.** Six settings is a small grid, and matching is by member
+  overlap within 75 m, so a cluster can be "stable" and still be wrong about the road. It answers
+  "is this your radius?" and nothing more.
+- **Re-clustering is capped at 300 reports.** Above that the stability score is skipped rather than
+  making every dashboard load slow, and the payload simply omits it.
 - **Docker was not executed on the build machine.** See the note under Run it.
 
 ---

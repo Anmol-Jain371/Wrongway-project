@@ -110,8 +110,9 @@ public ID appears.
 
 **Say:**
 > "A single report is one person's word. When an independent citizen confirms the same category, on
-> the same stretch, within three hours, with different wording and a different browser token, it
-> becomes corroborated. Press it twice and it refuses — one vote per device."
+> the same stretch, within three hours, with different wording and a different device, it becomes
+> corroborated. The device identity is signed by the server, so press it twice, open an incognito
+> tab, clear storage — it refuses. One vote per device, twelve an hour."
 
 ---
 
@@ -121,9 +122,9 @@ public ID appears.
 
 **Say:**
 > "One stretch prints as a document: what was reported, the exact score arithmetic, and a table of
-> report IDs with timestamps underneath. Every number on this page can be recomputed from the rows
-> below it, and it prints to a clean P-D-F. That's the point — a ward engineer can file this
-> without having to trust me."
+> report IDs with timestamps underneath. Every number here can be recomputed from the rows below it.
+> The chain head printed with it is a hash over every saved report, so an edit after the fact shows
+> up. That's the point — a ward engineer can file this without trusting me."
 
 ---
 

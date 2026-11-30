@@ -89,6 +89,9 @@ def summarise_cluster(rows: list[dict], eps_m: float = 150.0) -> dict:
         "lat": round(lat, 6),
         "lng": round(lng, 6),
         "count": count,
+        # Member IDs let the stability check match clusters across parameters
+        # without re-deriving them from coordinates.
+        "report_ids": [row["public_id"] for row in rows],
         "witnesses": sum(int(row.get("witnesses") or 0) for row in rows),
         "latest_report_id": latest["public_id"],
         "latest_category": latest["category"],

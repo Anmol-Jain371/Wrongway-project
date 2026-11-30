@@ -219,6 +219,17 @@ map.on("zoomend", () => {
   if (hotspotData.length) drawHotspotShapes();
 });
 
+/* Does this cluster survive a change of radius and seed count? The server
+   re-clusters it six ways; the row prints the answer rather than implying the
+   default parameters are the truth. */
+function stabilityFlag(spot) {
+  const grade = spot.stability;
+  if (!grade) return "";
+  const tone =
+    grade.verdict === "stable" ? "is-stable" : grade.verdict === "sensitive" ? "is-sensitive" : "";
+  return `<span class="spot-flag ${tone}" title="${escapeHtml(grade.note || "")}">${grade.kept}/${grade.configs} settings</span>`;
+}
+
 function renderHotspots(payload) {
   hotspotData = payload.hotspots;
   drawHotspotShapes();
@@ -237,6 +248,7 @@ function renderHotspots(payload) {
       <span>
         <span class="dot dot-${escapeHtml(top[0])}"></span>
         <strong>${spot.count} reports</strong> · ${escapeHtml(categoryLabel(top[0]))}
+        ${stabilityFlag(spot)}
         <small>${escapeHtml(BAND_LABELS[spot.peak_band] || spot.peak_band)} · last ${escapeHtml(timeAgo(spot.last_seen))}</small>
         <button class="witness-btn" type="button" data-witness="${escapeHtml(spot.latest_report_id)}">
           I saw this too${spot.witnesses ? ` · ${spot.witnesses}` : ""}

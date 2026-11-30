@@ -20,6 +20,8 @@ def client():
     with db() as conn:
         conn.execute("DELETE FROM reports")
         conn.execute("DELETE FROM witness_votes")
+        conn.execute("DELETE FROM evidence")
+        conn.execute("DELETE FROM device_events")
     with TestClient(app) as test_client:
         yield test_client
 

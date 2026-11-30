@@ -60,6 +60,24 @@ async function render() {
         </tbody>
       </table>
 
+      <h2>Evidence and stability</h2>
+      <ul class="brief-facts">
+        <li>
+          Evidence chain: ${brief.evidence.entries} entr${brief.evidence.entries === 1 ? "y" : "ies"}, head
+          <span class="mono">${escapeHtml(brief.evidence.head.slice(0, 12))}…</span> —
+          ${
+            brief.evidence.verified
+              ? "every entry verifies against the stored rows"
+              : `BROKEN at entry ${brief.evidence.broken.seq} (${escapeHtml(brief.evidence.broken.reason)})`
+          }
+        </li>
+        ${
+          brief.stability
+            ? `<li>Hotspot ${escapeHtml(brief.stability.verdict)}: the same cluster appears in ${brief.stability.kept} of ${brief.stability.configs} radius and seed settings.</li>`
+            : ""
+        }
+      </ul>
+
       <h2>Suggested next step</h2>
       <p class="brief-line">${escapeHtml(brief.action)}</p>
 

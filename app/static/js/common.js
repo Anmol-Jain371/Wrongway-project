@@ -42,10 +42,12 @@ const BAND_LABELS = {
 const LANG_STORAGE_KEY = "wrongway.lang";
 
 async function api(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  // Every request carries the signed device identity once it exists, so the
+  // server never has to trust a token this browser made up by itself.
+  const device = await deviceToken();
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  if (device) headers["X-Wrongway-Device"] = device;
+  const res = await fetch(path, { ...options, headers });
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
@@ -123,6 +125,35 @@ function rememberLanguage(lang) {
 }
 
 const VOTER_KEY = "wrongway.voter";
+const DEVICE_KEY = "wrongway.device";
+let devicePromise = null;
+
+/* A token the server issued and signed. Clearing storage still loses it, but a
+   client cannot mint one: every confirmation is attributable to a device the
+   server has seen. Issued once per browser and cached. */
+async function deviceToken() {
+  try {
+    const cached = localStorage.getItem(DEVICE_KEY);
+    if (cached) return cached;
+  } catch (_) {
+    return "";
+  }
+  if (!devicePromise) {
+    devicePromise = fetch("/api/devices", { method: "POST" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!body || !body.token) return "";
+        try {
+          localStorage.setItem(DEVICE_KEY, body.token);
+        } catch (_) {
+          /* storage blocked: the session still works, unsigned */
+        }
+        return body.token;
+      })
+      .catch(() => "");
+  }
+  return devicePromise;
+}
 
 /* A random per-browser token so one device cannot inflate witness counts. */
 function voterToken() {

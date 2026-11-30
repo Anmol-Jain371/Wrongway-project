@@ -7,10 +7,11 @@ import json
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 
 from ..database import db
 from ..models import ExtractIn, ExtractionOut, ReportIn, WitnessIn
+from ..services import evidence, tokens
 from ..services.duplicate import find_corroborating, find_duplicate
 from ..services.extract import extract
 
@@ -113,8 +114,12 @@ def create_report(payload: ReportIn) -> dict:
             )
 
         row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
+        # Appended in the same transaction as the report itself: a saved row with
+        # no chain entry cannot exist, so a missing entry means a deletion.
+        entry = evidence.append(conn, "report", public_id, evidence.report_payload(row))
 
     record = serialise(row)
+    record["evidence"] = {"seq": entry["seq"], "hash": entry["hash"], "at": entry["at"]}
     record["duplicate_detail"] = (
         {"public_id": duplicate["row"]["public_id"], "distance_m": duplicate["distance_m"],
          "tolerance_m": duplicate["tolerance_m"], "similarity": duplicate["similarity"],
@@ -149,36 +154,80 @@ def list_reports(limit: int = Query(default=50, ge=1, le=500),
 
 
 @router.post("/reports/{public_id}/witness")
-def add_witness(public_id: str, payload: WitnessIn) -> dict:
+def add_witness(
+    public_id: str,
+    payload: WitnessIn | None = None,
+    x_wrongway_device: str | None = Header(default=None, alias="X-Wrongway-Device"),
+) -> dict:
     """A second citizen confirms they saw the same thing.
 
-    One confirmation per browser token, so a refresh cannot inflate the
-    count. A confirmed report stops being a single unverified claim.
+    Identity comes from a server-signed device token when one is sent, and from
+    the older browser token otherwise. One confirmation per identity, twelve an
+    hour per device, so neither a refresh nor a script turns one witness into
+    ten.
     """
+    try:
+        device_id = tokens.identify(x_wrongway_device)
+    except tokens.InvalidToken as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from None
+
+    if device_id:
+        voter = f"dev:{device_id}"
+    elif payload and payload.voter:
+        voter = payload.voter
+    else:
+        raise HTTPException(
+            status_code=422,
+            detail="send a device token (POST /api/devices) or a voter token",
+        )
+
     created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with db() as conn:
         row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="report not found")
 
+        if device_id:
+            attempts = tokens.note_witness(conn, device_id)
+            if attempts > tokens.WITNESS_LIMIT:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"this device has confirmed {tokens.WITNESS_LIMIT} reports in the last "
+                           "hour; confirmations reset hourly",
+                )
+
         already = conn.execute(
             "SELECT 1 FROM witness_votes WHERE report_public_id = ? AND voter = ?",
-            (public_id, payload.voter),
+            (public_id, voter),
         ).fetchone() is not None
+        entry = None
         if not already:
             conn.execute(
-                "INSERT INTO witness_votes (report_public_id, voter, created_at) VALUES (?, ?, ?)",
-                (public_id, payload.voter, created_at),
+                "INSERT INTO witness_votes (report_public_id, voter, created_at, device_id) "
+                "VALUES (?, ?, ?, ?)",
+                (public_id, voter, created_at, device_id),
             )
             conn.execute(
                 "UPDATE reports SET witnesses = witnesses + 1, status = 'corroborated' "
                 "WHERE public_id = ?",
                 (public_id,),
             )
+            vote = conn.execute(
+                "SELECT * FROM witness_votes WHERE report_public_id = ? AND voter = ?",
+                (public_id, voter),
+            ).fetchone()
+            entry = evidence.append(conn, "witness", f"{public_id}:{voter}",
+                                    evidence.witness_payload(vote))
         row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
 
     record = serialise(row)
     record["already_confirmed"] = already
+    record["identity"] = {
+        "mode": "device_token" if device_id else "browser_token",
+        "device_id": device_id,
+    }
+    if entry:
+        record["evidence"] = {"seq": entry["seq"], "hash": entry["hash"], "at": entry["at"]}
     return record
 
 

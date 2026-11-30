@@ -428,7 +428,7 @@ def s06(d: Deck):
     c = d.c
     y = d.page("05 · What is actually built", "Claims we can point at.")
     cards = [
-        ("89", "tests, passing, no network and no browser", "pytest"),
+        ("104", "tests, passing, no network and no browser", "pytest"),
         ("5", "pages served by the API, one design system", "app/static"),
         ("6", "languages the API reads; 3 offered in the UI", "en kn hi ta te mr"),
         ("20", "labelled sample reports, never shown unlabelled", "is_sample = 1"),
@@ -444,7 +444,8 @@ def s06(d: Deck):
             ("Structure", "Rule-based extraction, labelled as such in every row", "free"),
             ("Storage", "SQLite file on disk, path configurable", "free"),
             ("Maps", "Leaflet, Esri light basemap, OSM failover", "free"),
-            ("Identity", "Random browser token, one witness vote per device", "free"),
+            ("Identity", "Server-signed device token, 12 votes an hour", "free"),
+            ("Ledger", "Keyed hash chain over every report and vote", "free"),
             ("Hosting", "Any Linux host or container, no managed service", "free"),
             ("Deploy", "One container, one command, seed on boot", "free"),
         ],
@@ -555,7 +556,7 @@ def s09(d: Deck):
         ("Not verified incidents.", "Statuses are unverified, corroborated or possible_duplicate. No traffic authority is integrated, and no page implies one is."),
         ("Not an observation system.", "Hotspots summarise where citizens reported. Nothing here sees a vehicle that nobody reported."),
         ("Not a prediction on a new road.", "Forecast confidence is gated by report count, so a first report cannot produce a confident number."),
-        ("Not abuse-proof.", "Witness identity is a browser token: it stops a refresh inflating a count, not a determined person with two browsers."),
+        ("A device is not a person.", "A server-signed token and a twelve-an-hour limit make a refresh, incognito or cleared storage worth nothing. Two browsers are still two devices, and there is no phone or identity check."),
         ("Not a trained model.", "Extraction is keyword matching and says so. Unusual phrasing falls back to \u201cother\u201d rather than inventing certainty."),
         ("Not multi-tenant.", "One SQLite file suits a prototype and a ward\u2019s worth of reports. It is not a city-scale service and we do not say it is."),
     ]
@@ -664,8 +665,8 @@ def s12(d: Deck):
     c.line(M, 418, M + 118, 418)
 
     items = [
-        ("Server-issued device tokens", "so one verified witness is worth exactly one witness."),
-        ("An evidence bundle per hotspot", "report IDs, timestamps and accuracy radii, exportable in one call."),
+        ("A moderation queue for contested clusters", "so a ward can reject a stretch in one click, and the rejection is as visible as the report."),
+        ("An exported evidence bundle", "chain head, report IDs and accuracy radii in one file a reviewer can recompute."),
         ("A second city\u2019s worth of corridors", "to find out whether the rules travel or only fit Bengaluru."),
         ("A written hand-off with one ward", "the only test of this product that actually matters."),
     ]
@@ -697,7 +698,7 @@ def s12(d: Deck):
     c.setFont(MONO, 9.4)
     c.setFillColor(INK2)
     c.drawString(bx + 22, 344, "docker compose up --build")
-    c.drawString(bx + 22, 328, "py -m pytest -q          # 89 tests")
+    c.drawString(bx + 22, 328, "py -m pytest -q         # 104 tests")
     rule(c, bx + 22, 314, bx + bw - 22, LINE, 0.6)
 
     c.setFont(MONO, 8.2)

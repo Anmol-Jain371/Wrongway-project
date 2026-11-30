@@ -43,6 +43,22 @@ CREATE TABLE IF NOT EXISTS witness_votes (
     created_at       TEXT NOT NULL,
     PRIMARY KEY (report_public_id, voter)
 );
+CREATE TABLE IF NOT EXISTS device_events (
+    device_id TEXT NOT NULL,
+    kind      TEXT NOT NULL,
+    at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_device_events ON device_events (device_id, at);
+CREATE TABLE IF NOT EXISTS evidence (
+    seq       INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind      TEXT NOT NULL,
+    ref       TEXT NOT NULL,
+    payload   TEXT NOT NULL,
+    prev_hash TEXT NOT NULL,
+    hash      TEXT NOT NULL,
+    at        TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_ref ON evidence (kind, ref);
 """
 
 
@@ -74,3 +90,7 @@ def init_db() -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(reports)")}
         if "witnesses" not in columns:
             conn.execute("ALTER TABLE reports ADD COLUMN witnesses INTEGER NOT NULL DEFAULT 0")
+        # device_id was added with server-signed tokens; older votes keep NULL.
+        vote_columns = {row["name"] for row in conn.execute("PRAGMA table_info(witness_votes)")}
+        if "device_id" not in vote_columns:
+            conn.execute("ALTER TABLE witness_votes ADD COLUMN device_id TEXT")
