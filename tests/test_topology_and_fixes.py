@@ -194,3 +194,13 @@ def test_observed_bearing_persists_in_db_map_and_breaks_chain_if_tampered(client
     assert broken["verified"] is False
     assert broken["broken"]["ref"] == pid
 
+
+def test_seed_reset_keeps_evidence_chain_verified(client):
+    from app.seed import seed
+
+    assert seed(reset=True) == 20
+    chain = client.get("/api/evidence/chain").json()
+    assert chain["verified"] is True
+    assert chain["entries"] == 20
+
+

@@ -22,7 +22,7 @@ const SPEECH_ERRORS = {
   "service-not-allowed": "The browser blocked its speech service. Type the report instead.",
   "audio-capture": "No microphone was found. Plug one in, or type the report.",
   "no-speech": "I could not hear any speech. Move closer to the microphone and try again.",
-  network: "The browser's speech service could not be reached. Check the connection, or type the report.",
+  network: "The browser's speech service could not be reached (Brave blocks it for privacy — open this page in Chrome or Edge, or type the report).",
   "language-not-supported": "This browser cannot recognise the selected language. Switch language, or type the report.",
   "bad-grammar": "The speech service rejected the request. Try again, or type the report.",
   aborted: "Recording stopped.",

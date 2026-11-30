@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from .database import ROOT, db, init_db
+from .services import evidence
 
 SAMPLE_PATH = ROOT / "data" / "sample_reports.json"
 
@@ -31,7 +32,12 @@ def seed(reset: bool = False) -> int:
             print(f"{existing} sample reports already present; nothing to do.")
             return 0
         if reset:
+            conn.execute(
+                "DELETE FROM witness_votes WHERE report_public_id IN "
+                "(SELECT public_id FROM reports WHERE is_sample = 1)"
+            )
             conn.execute("DELETE FROM reports WHERE is_sample = 1")
+            conn.execute("DELETE FROM evidence")
         payload = json.loads(SAMPLE_PATH.read_text(encoding="utf-8"))
         now = datetime.now(timezone.utc)
         inserted = 0
@@ -60,6 +66,7 @@ def seed(reset: bool = False) -> int:
                 ),
             )
             inserted += 1
+        evidence.ensure_chain(conn)
     print(f"Inserted {inserted} sample reports (labelled as sample data).")
     return inserted
 
