@@ -199,7 +199,7 @@ in and a longer menu in a moving vehicle is not a kindness.
 python -m pytest
 ```
 
-104 tests, no network and no browser required. They cover the create/read round trip and ID format,
+126 tests, no network and no browser required. They cover the create/read round trip and ID format,
 validation (blank text, bad coordinates, unknown language), duplicate rules across distance,
 category, time, similarity and GPS accuracy, corroboration (same-category requirement,
 text-independence, confidence ordering), witness voting including one vote per device, the device

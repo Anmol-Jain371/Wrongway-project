@@ -12,7 +12,7 @@ available as endpoints so they can be checked from outside the interface.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from ..database import db
 from ..services import evidence, tokens
@@ -21,8 +21,16 @@ router = APIRouter(prefix="/api", tags=["evidence"])
 
 
 @router.post("/devices", status_code=201)
-def issue_device() -> dict:
+def issue_device(request: Request) -> dict:
     """Mint a device identity. The client stores the token, never a secret."""
+    client_ip = request.client.host if request.client else "unknown"
+    with db() as conn:
+        attempts = tokens.note_issue(conn, client_ip)
+        if attempts > tokens.ISSUE_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail=f"too many device tokens minted from this address ({tokens.ISSUE_LIMIT}/hr limit)",
+            )
     issued = tokens.issue()
     issued["note"] = ("Signed with a key the server holds. It identifies a device, not a "
                       "person: two browsers are still two devices.")

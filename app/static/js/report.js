@@ -14,6 +14,11 @@ const state = {
   accuracy: null,
   source: "gps",
   locationLabel: "",
+  locationTouched: false,
+  bearing: null,
+  gpsHeading: null,
+  roadMatch: null,
+  vectorLayer: null,
   recording: false,
   map: null,
   marker: null,
@@ -162,6 +167,23 @@ $("btn-type-instead").addEventListener("click", () => {
   $("transcript").scrollIntoView({ block: "center", behavior: "smooth" });
 });
 
+document.querySelectorAll(".preset-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    if (recorder.active || recorder.starting) recorder.stop();
+    const lang = chip.getAttribute("data-lang");
+    const text = chip.getAttribute("data-text") || "";
+    if (lang && LANGUAGE_LABELS[lang]) {
+      state.lang = lang;
+      langSelect.value = lang;
+      rememberLanguage(lang);
+      if (recorder) recorder.setLanguage(lang);
+    }
+    syncTranscript(text);
+    $("error-1").textContent = "";
+    setMicStatus("Preset phrase loaded. Review or edit before continuing.", false);
+  });
+});
+
 $("btn-continue-1").addEventListener("click", () => {
   if (!state.description.trim()) {
     $("error-1").textContent = "Speak or type the incident before continuing.";
@@ -212,6 +234,7 @@ function checkedVehicles() {
 
 $("location-label").addEventListener("input", (event) => {
   state.locationLabel = event.target.value;
+  state.locationTouched = true;
 });
 
 async function suggestReading(force) {
@@ -253,6 +276,191 @@ function setCoords(lat, lng, source, accuracy) {
       ? `GPS${accuracy ? ` · ±${Math.round(accuracy)} m` : ""}`
       : "Manual pin · drag the marker to correct";
   $("btn-continue-2").disabled = false;
+  checkRoadTopology(lat, lng, state.accuracy);
+}
+
+async function checkRoadTopology(lat, lng, accuracy) {
+  const note = $("road-snap-note");
+  if (!note) return;
+  try {
+    const query = new URLSearchParams({ lat: String(lat), lng: String(lng) });
+    if (accuracy !== null && accuracy !== undefined) query.set("accuracy_m", String(accuracy));
+    if (state.bearing !== null && state.bearing !== undefined) {
+      query.set("bearing_deg", String(state.bearing));
+    }
+    const snap = await api(`/api/analytics/topology/check?${query.toString()}`);
+    state.roadMatch = snap;
+    const oppBtn = $("btn-opposing-flow");
+    if (oppBtn) oppBtn.hidden = !(snap.matched && snap.oneway);
+    if (snap.matched) {
+      const flow = snap.oneway
+        ? `one-way ${snap.legal_direction} (${snap.legal_bearing_deg}°)`
+        : "divided two-way arterial";
+      note.textContent =
+        `Road match: ${snap.road_name} · ${flow} (${snap.snap_distance_m} m offset, ` +
+        `${Math.round(snap.snap_confidence * 100)}% snap confidence).`;
+      if (!state.locationTouched && !state.locationLabel && snap.corridor) {
+        state.locationLabel = snap.corridor;
+        $("location-label").value = snap.corridor;
+      }
+    } else {
+      note.textContent = snap.nearest_road
+        ? `Outside mapped one-way corridors (nearest: ${snap.nearest_road}, ${snap.distance_m} m away).`
+        : "";
+    }
+    renderVectorDiagnostic(snap);
+    drawReportVector();
+  } catch (_) {
+    /* non-blocking hint */
+  }
+}
+
+function endpointAt(lat, lng, bearingDeg, metres) {
+  const rad = (bearingDeg * Math.PI) / 180;
+  const dLat = (metres * Math.cos(rad)) / 111320;
+  const dLng = (metres * Math.sin(rad)) / (111320 * Math.max(0.01, Math.cos((lat * Math.PI) / 180)));
+  return [lat + dLat, lng + dLng];
+}
+
+function drawReportVector() {
+  if (!state.map) return;
+  if (!state.vectorLayer) state.vectorLayer = L.layerGroup().addTo(state.map);
+  state.vectorLayer.clearLayers();
+  if (state.lat === null || state.lng === null) return;
+
+  const snap = state.roadMatch;
+  if (snap && snap.matched) {
+    const start = endpointAt(snap.snap_lat, snap.snap_lng, (snap.legal_bearing_deg + 180) % 360, 45);
+    const end = endpointAt(snap.snap_lat, snap.snap_lng, snap.legal_bearing_deg, 45);
+    L.polyline([start, end], { color: "#0b7285", weight: 4, opacity: 0.85 }).addTo(state.vectorLayer);
+    L.marker(end, {
+      interactive: false,
+      icon: L.divIcon({
+        className: "topology-arrow",
+        html: `<span style="display:inline-block;transform:rotate(${snap.legal_bearing_deg}deg);color:#0b7285;font-size:14px;font-weight:700;">▲</span>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      }),
+    }).addTo(state.vectorLayer);
+  }
+
+  if (state.bearing !== null) {
+    const opposing = Boolean(snap && snap.matched && snap.vector && snap.vector.opposing_oneway);
+    const color = opposing ? "#df5a1f" : "#2f9e78";
+    const end = endpointAt(state.lat, state.lng, state.bearing, 55);
+    L.polyline([[state.lat, state.lng], end], {
+      color,
+      weight: 3.5,
+      dashArray: opposing ? "6 4" : null,
+      opacity: 0.95,
+    }).addTo(state.vectorLayer);
+    L.marker(end, {
+      interactive: false,
+      icon: L.divIcon({
+        className: "topology-arrow",
+        html: `<span style="display:inline-block;transform:rotate(${state.bearing}deg);color:${color};font-size:15px;font-weight:700;">▲</span>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      }),
+    }).addTo(state.vectorLayer);
+  }
+}
+
+function renderVectorDiagnostic(snap) {
+  const box = $("vector-diagnostic");
+  if (!box) return;
+  if (state.bearing === null || !snap || !snap.matched || !snap.vector || !snap.vector.checked) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const v = snap.vector;
+  if (v.opposing_oneway) {
+    box.className = "callout warn";
+    box.textContent =
+      `OPPOSING ONE-WAY VECTOR: observed ${v.observed_bearing_deg}° vs legal ` +
+      `${snap.legal_bearing_deg}° (${v.heading_delta_deg}° head-on delta) on ${snap.road_name}.`;
+  } else if (v.vector_status === "aligned_with_flow") {
+    box.className = "callout ok";
+    box.textContent =
+      `Aligned with legal ${snap.legal_direction} flow (${v.heading_delta_deg}° delta) on ${snap.road_name}.`;
+  } else {
+    box.className = "callout";
+    box.textContent =
+      `Heading delta ${v.heading_delta_deg}° (${v.vector_status.replace(/_/g, " ")}) on ${snap.road_name}.`;
+  }
+}
+
+function setBearing(value) {
+  state.bearing = value === null ? null : Math.round(((Number(value) % 360) + 360) % 360);
+  const label = $("bearing-label");
+  if (label) label.textContent = state.bearing === null ? "not set" : `${state.bearing}°`;
+  document.querySelectorAll(".compass-btn[data-bearing]").forEach((btn) => {
+    btn.classList.toggle("is-active", Number(btn.getAttribute("data-bearing")) === state.bearing);
+  });
+  if (state.lat !== null && state.lng !== null) {
+    checkRoadTopology(state.lat, state.lng, state.accuracy);
+  }
+}
+
+document.querySelectorAll(".compass-btn[data-bearing]").forEach((btn) => {
+  btn.addEventListener("click", () => setBearing(Number(btn.getAttribute("data-bearing"))));
+});
+
+const opposingBtn = $("btn-opposing-flow");
+if (opposingBtn) {
+  opposingBtn.addEventListener("click", () => {
+    if (state.roadMatch && state.roadMatch.matched) {
+      setBearing((state.roadMatch.legal_bearing_deg + 180) % 360);
+    }
+  });
+}
+
+const clearBearingBtn = $("btn-clear-bearing");
+if (clearBearingBtn) clearBearingBtn.addEventListener("click", () => setBearing(null));
+
+const deviceCompassBtn = $("btn-device-compass");
+if (deviceCompassBtn) {
+  deviceCompassBtn.addEventListener("click", () => {
+    if (Number.isFinite(state.gpsHeading)) {
+      setBearing(state.gpsHeading);
+      return;
+    }
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+      DeviceOrientationEvent.requestPermission()
+        .then((perm) => {
+          if (perm === "granted") listenOnceOrientation();
+        })
+        .catch(() => {});
+      return;
+    }
+    listenOnceOrientation();
+  });
+}
+
+function listenOnceOrientation() {
+  let done = false;
+  const handler = (event) => {
+    if (done) return;
+    const raw = typeof event.webkitCompassHeading === "number"
+      ? event.webkitCompassHeading
+      : typeof event.alpha === "number"
+      ? (360 - event.alpha) % 360
+      : null;
+    if (raw !== null && Number.isFinite(raw)) {
+      done = true;
+      window.removeEventListener("deviceorientation", handler);
+      setBearing(raw);
+    }
+  };
+  window.addEventListener("deviceorientation", handler, { passive: true });
+  setTimeout(() => {
+    if (!done) {
+      window.removeEventListener("deviceorientation", handler);
+      const label = $("bearing-label");
+      if (label && state.bearing === null) label.textContent = "compass unavailable — pick N/E/S/W";
+    }
+  }, 1500);
 }
 
 function ensureMap() {
@@ -317,7 +525,8 @@ function locate() {
   navigator.geolocation.getCurrentPosition(
     (position) => {
       clearTimeout(watchdog);
-      const { latitude, longitude, accuracy } = position.coords;
+      const { latitude, longitude, accuracy, heading } = position.coords;
+      state.gpsHeading = Number.isFinite(heading) ? heading : null;
       setCoords(latitude, longitude, "gps", accuracy);
       if (state.map) state.map.setView([latitude, longitude], 16);
       $("gps-status").textContent = "Location captured from GPS.";
@@ -365,6 +574,16 @@ function renderConfirm() {
   $("confirm-location").textContent = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)} · ${
     state.source === "gps" ? "GPS" : "manual pin"
   }${state.locationLabel ? ` · ${state.locationLabel}` : ""}`;
+  const confirmVector = $("confirm-vector");
+  if (confirmVector) {
+    if (state.bearing === null) {
+      confirmVector.textContent = "Not provided";
+    } else if (state.roadMatch && state.roadMatch.matched && state.roadMatch.vector && state.roadMatch.vector.opposing_oneway) {
+      confirmVector.textContent = `${state.bearing}° (opposing ${state.roadMatch.legal_direction} · ${state.roadMatch.vector.heading_delta_deg}° delta)`;
+    } else {
+      confirmVector.textContent = `${state.bearing}°`;
+    }
+  }
   $("confirm-language").textContent = LANGUAGE_LABELS[state.lang] || state.lang;
   $("submit-error").textContent = "";
   $("btn-submit").disabled = false;
@@ -388,8 +607,13 @@ $("btn-submit").addEventListener("click", async () => {
     lng: state.lng,
     accuracy_m: state.accuracy,
     location_source: state.source,
-    location_label: state.locationLabel || null,
   };
+  if (state.locationLabel || state.locationTouched) {
+    payload.location_label = state.locationLabel || null;
+  }
+  if (state.bearing !== null) {
+    payload.observed_bearing_deg = state.bearing;
+  }
   try {
     const report = await api("/api/reports", {
       method: "POST",
@@ -417,7 +641,10 @@ function renderResult(report) {
   $("result-summary").textContent =
     `${categoryLabel(report.category)} · ${vehiclesLabel(report.vehicles)} · saved as ${
       report.location_source === "gps" ? "GPS" : "manual pin"
-    }`;
+    }` +
+    (report.road_match && report.road_match.matched
+      ? ` · snapped to ${report.road_match.road_name} (${report.road_match.oneway ? `one-way ${report.road_match.legal_direction}` : "two-way"})`
+      : "");
 
   const duplicateBox = $("result-duplicate");
   if (report.duplicate_detail) {

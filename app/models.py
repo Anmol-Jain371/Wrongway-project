@@ -32,6 +32,7 @@ class ReportIn(BaseModel):
     accuracy_m: float | None = Field(default=None, ge=0, le=100000)
     location_source: LocationSource = "gps"
     location_label: str | None = Field(default=None, max_length=120)
+    observed_bearing_deg: float | None = Field(default=None, ge=0, le=360)
 
     @field_validator("description")
     @classmethod
@@ -73,3 +74,28 @@ class ExtractionOut(BaseModel):
     vehicles: list[Vehicle]
     location_label: str | None
     method: str = "rule_based"
+
+
+class TelemetrySampleIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    speed_mps: float = Field(ge=0, le=80)
+    heading_deg: float = Field(ge=0, le=360)
+    accuracy_m: float | None = Field(default=None, ge=0, le=100000)
+    timestamp_ms: float = Field(ge=0)
+    yaw_rate_dps: float | None = Field(default=None, ge=-720, le=720)
+    optical_flow_opposing: bool = False
+
+
+class TelemetryIngestIn(BaseModel):
+    samples: list[TelemetrySampleIn] = Field(min_length=1, max_length=60)
+    vehicle_hint: Vehicle = "two_wheeler"
+    language: Language = "en-IN"
+    is_simulated: bool = False
+    auto_submit: bool = True
+    peer_witness_tokens: list[str] = Field(default_factory=list, max_length=10)
+
+
+class TelemetryBundleIn(BaseModel):
+    bundle_id: str = Field(min_length=4, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    events: list[TelemetryIngestIn] = Field(min_length=1, max_length=25)

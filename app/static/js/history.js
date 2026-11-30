@@ -1,5 +1,31 @@
 /* Report history: every saved report with its ID and status. */
 
+async function loadLedger() {
+  const card = document.getElementById("ledger-card");
+  const summary = document.getElementById("ledger-summary");
+  const blocksEl = document.getElementById("ledger-blocks");
+  if (!card || !summary) return;
+  try {
+    const chain = await api("/api/evidence/chain?limit=8");
+    card.classList.toggle("is-broken", !chain.verified);
+    summary.innerHTML = chain.verified
+      ? `<strong>VERIFIED</strong> · ${chain.entries} entries · head <span class="mono">${escapeHtml(chain.head.slice(0, 16))}…</span>`
+      : `<strong>BROKEN</strong> at entry #${chain.broken.seq} (${escapeHtml(chain.broken.reason)})`;
+    if (blocksEl) {
+      blocksEl.innerHTML = (chain.recent || [])
+        .map(
+          (b) => `<div class="ledger-block">
+            <span>#${b.seq} · ${escapeHtml(b.kind)} · <strong>${escapeHtml(b.ref)}</strong></span>
+            <span>${escapeHtml(b.prev_hash.slice(0, 8))}… → ${escapeHtml(b.hash.slice(0, 12))}…</span>
+          </div>`
+        )
+        .join("");
+    }
+  } catch (error) {
+    summary.textContent = `Could not verify ledger: ${error.message}`;
+  }
+}
+
 async function loadHistory() {
   const status = document.getElementById("filter-status").value;
   const category = document.getElementById("filter-category").value;
@@ -44,7 +70,11 @@ async function loadHistory() {
                 ? `<br><small class="hint">dup of <span class="mono">${escapeHtml(report.duplicate_of)}</span></small>`
                 : ""
             }
-            <button class="witness-btn" type="button" data-witness="${escapeHtml(report.public_id)}">I saw this too</button>
+            <div class="btn-row" style="margin-top: 6px; gap: 6px;">
+              <button class="witness-btn" type="button" data-witness="${escapeHtml(report.public_id)}">I saw this too</button>
+              <button class="witness-btn" type="button" data-proof="${escapeHtml(report.public_id)}">Verify proof</button>
+            </div>
+            <div class="proof-slot" id="proof-${escapeHtml(report.public_id)}"></div>
             </td>
           </tr>`;
       })
@@ -56,6 +86,28 @@ async function loadHistory() {
 }
 
 document.addEventListener("click", async (event) => {
+  const proofBtn = event.target.closest("[data-proof]");
+  if (proofBtn) {
+    const publicId = proofBtn.getAttribute("data-proof");
+    const slot = document.getElementById(`proof-${publicId}`);
+    proofBtn.disabled = true;
+    try {
+      const proof = await api(`/api/evidence/report/${encodeURIComponent(publicId)}`);
+      if (slot) {
+        slot.className = `proof-strip${proof.chain.verified ? "" : " is-broken"}`;
+        slot.textContent =
+          `#${proof.entry.seq} · ${proof.entry.hash.slice(0, 12)}… · ` +
+          `${proof.witness_entries.length} witness link(s) · ` +
+          (proof.chain.verified ? "VERIFIED against chain head" : "CHAIN BROKEN");
+      }
+      proofBtn.textContent = proof.chain.verified ? "✓ proof verified" : "✗ chain broken";
+    } catch (error) {
+      if (slot) slot.textContent = `Proof failed: ${error.message}`;
+      proofBtn.disabled = false;
+    }
+    return;
+  }
+
   const button = event.target.closest("[data-witness]");
   if (!button) return;
   button.disabled = true;
@@ -67,7 +119,7 @@ document.addEventListener("click", async (event) => {
     button.textContent = record.already_confirmed
       ? "✓ already confirmed"
       : `✓ confirmed · ${record.witnesses}`;
-    await loadHistory();
+    await Promise.all([loadHistory(), loadLedger()]);
   } catch (error) {
     button.disabled = false;
     button.textContent = "Retry confirmation";
@@ -77,4 +129,13 @@ document.addEventListener("click", async (event) => {
 
 document.getElementById("filter-status").addEventListener("change", loadHistory);
 document.getElementById("filter-category").addEventListener("change", loadHistory);
+document.getElementById("btn-verify-chain")?.addEventListener("click", loadLedger);
+document.getElementById("btn-toggle-blocks")?.addEventListener("click", (event) => {
+  const blocks = document.getElementById("ledger-blocks");
+  if (!blocks) return;
+  blocks.hidden = !blocks.hidden;
+  event.currentTarget.textContent = blocks.hidden ? "Inspect blocks" : "Hide blocks";
+});
+
+loadLedger();
 loadHistory();

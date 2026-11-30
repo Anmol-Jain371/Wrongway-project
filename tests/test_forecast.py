@@ -11,7 +11,7 @@ def _row(pid, label, hour, witnesses=0):
         "category": "wrong_way",
         "lat": 12.95,
         "lng": 77.60,
-        "created_at": f"2026-11-29T{hour:02d}:10:00+00:00",
+        "created_at": f"2026-11-29T{hour:02d}:10:00+05:30",
         "witnesses": witnesses,
     }
 

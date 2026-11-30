@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import JSONResponse, Response
 
 from ..database import db
-from ..services import evidence
+from ..services import evidence, road_topology
 from ..services.corridor import build_corridors, normalise_label
 from ..services.forecast import build_forecast
 from ..services.hotspot import build_hotspots, haversine_m
 from ..services.stability import stability
-from ..services.timeutil import BANDS, band_counts, hour_of_iso, parse_iso, tz_label
+from ..services.timeutil import BANDS, band_counts, hour_of_iso, local_time, parse_iso, tz_label
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -166,14 +169,19 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
             best_start, best_total = start, total
     window = f"{best_start:02d}:00–{(best_start + 2) % 24:02d}:59"
 
-    prepared = datetime.now(timezone.utc).astimezone().strftime("%d %b %Y, %H:%M %Z")
+    zone = tz_label()
+    prepared = (
+        local_time(datetime.now(timezone.utc).isoformat(timespec="seconds")).strftime("%d %b %Y, %H:%M")
+        + f" {zone}"
+    )
+    last_local = local_time(corridor["last_seen"]).strftime("%Y-%m-%d %H:%M")
     facts = [
         f"{corridor['count']} report(s) on this stretch, "
         f"{corridor['witnesses']} confirmed by a second witness",
         f"Most common problem: {corridor['top_category'].replace('_', ' ')}",
-        f"Busiest window: {window}",
+        f"Busiest window: {window} ({zone})",
         f"{len(night)} of {len(members)} reports happened at night",
-        f"Last report: {corridor['last_seen'][:16].replace('T', ' ')} UTC",
+        f"Last report: {last_local} {zone}",
     ]
     score_line = (
         f"Risk score {corridor['risk_score']} = {corridor['count']} reports x10 + "
@@ -187,7 +195,7 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
     report_rows = [
         {
             "public_id": row["public_id"],
-            "when": row["created_at"][:16].replace("T", " "),
+            "when": local_time(row["created_at"]).strftime("%Y-%m-%d %H:%M"),
             "category": row["category"].replace("_", " "),
             "status": row["status"],
         }
@@ -217,9 +225,9 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
         f"- {corridor['count']} report(s) on this stretch, "
         f"{corridor['witnesses']} confirmed by a second witness",
         f"- Most common problem: {corridor['top_category'].replace('_', ' ')}",
-        f"- Busiest window: {window}",
+        f"- Busiest window: {window} ({zone})",
         f"- {len(night)} of {len(members)} reports happened at night",
-        f"- Last report: {corridor['last_seen'][:16].replace('T', ' ')} UTC",
+        f"- Last report: {last_local} {zone}",
         "",
         f"Risk score {corridor['risk_score']} = {corridor['count']} reports x10 + "
         f"{corridor['witness_trust']} weighted witnesses x6 + "
@@ -230,8 +238,9 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
         "Reports",
     ]
     for row in sorted(members, key=lambda item: item["created_at"], reverse=True):
+        when_local = local_time(row["created_at"]).strftime("%Y-%m-%d %H:%M")
         lines.append(
-            f"- {row['public_id']} · {row['created_at'][:16].replace('T', ' ')} UTC · "
+            f"- {row['public_id']} · {when_local} {zone} · "
             f"{row['category'].replace('_', ' ')} · {row['status']}"
         )
     lines += [
@@ -248,6 +257,7 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
         "count": corridor["count"],
         "witnesses": corridor["witnesses"],
         "prepared": prepared,
+        "timezone": zone,
         "facts": facts,
         "evidence": ledger,
         "stability": stretch.get("stability") if stretch else None,
@@ -325,6 +335,13 @@ def map_view(status: str = "all", category: str = "all") -> dict:
             vehicles = json.loads(row.get("vehicles") or "[]")
         except (TypeError, json.JSONDecodeError):
             vehicles = []
+        bearing = row.get("observed_bearing_deg")
+        snap = road_topology.snap_to_road(
+            row["lat"], row["lng"],
+            accuracy_m=row.get("accuracy_m"),
+            observed_bearing_deg=bearing,
+        )
+        vector = snap.get("vector") if snap.get("matched") else None
         reports.append({
             "public_id": row["public_id"],
             "lat": row["lat"],
@@ -338,6 +355,12 @@ def map_view(status: str = "all", category: str = "all") -> dict:
             "hour": hour_of_iso(row["created_at"]),
             "is_sample": bool(row["is_sample"]),
             "vehicles": vehicles,
+            "observed_bearing_deg": bearing,
+            "road_name": snap.get("road_name") if snap.get("matched") else None,
+            "legal_bearing_deg": snap.get("legal_bearing_deg") if snap.get("matched") else None,
+            "vector_status": vector.get("vector_status") if vector else None,
+            "heading_delta_deg": vector.get("heading_delta_deg") if vector else None,
+            "vector_opposing": bool(vector and vector.get("opposing_oneway")),
         })
 
     hotspots = _rate_clusters(rows, build_hotspots(rows, EPS_METRES, MIN_SAMPLES),
@@ -471,3 +494,175 @@ def vehicle_matrix() -> dict:
         "counts": counts,
         "total_reports": len(rows),
     }
+
+
+@router.get("/topology")
+def topology() -> dict:
+    """Mapped one-way road segments and live report counts per segment."""
+    with db() as conn:
+        rows = _all_rows(conn)
+    return road_topology.topology_summary(rows)
+
+
+@router.get("/topology/check")
+def topology_check(
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    accuracy_m: float | None = Query(default=None, ge=0, le=100000),
+    bearing_deg: float | None = Query(default=None, ge=0, le=360),
+) -> dict:
+    """Snap a candidate coordinate onto the nearest mapped road and verify heading."""
+    return road_topology.snap_to_road(
+        lat, lng, accuracy_m=accuracy_m, observed_bearing_deg=bearing_deg,
+    )
+
+
+@router.get("/export.geojson")
+def export_geojson(status: str = "all", category: str = "all") -> Response:
+    """RFC 7946 GeoJSON FeatureCollection for QGIS, ArcGIS or ASTraM ingestion."""
+    with db() as conn:
+        rows = _all_rows(conn)
+        ledger = evidence.verify(conn)
+
+    if status and status != "all":
+        rows = [row for row in rows if row["status"] == status]
+    if category and category != "all":
+        rows = [row for row in rows if row["category"] == category]
+
+    features = []
+    for row in rows:
+        try:
+            vehicles = json.loads(row.get("vehicles") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            vehicles = []
+        bearing = row.get("observed_bearing_deg")
+        snap = road_topology.snap_to_road(
+            row["lat"], row["lng"],
+            accuracy_m=row.get("accuracy_m"),
+            observed_bearing_deg=bearing,
+        )
+        vector = snap.get("vector") if snap.get("matched") else None
+        features.append({
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [row["lng"], row["lat"]],
+            },
+            "properties": {
+                "feature_type": "report",
+                "public_id": row["public_id"],
+                "created_at": row["created_at"],
+                "created_at_local": local_time(row["created_at"]).strftime("%Y-%m-%d %H:%M"),
+                "timezone": tz_label(),
+                "category": row["category"],
+                "status": row["status"],
+                "vehicles": vehicles,
+                "witnesses": int(row.get("witnesses") or 0),
+                "location_label": row.get("location_label"),
+                "is_sample": bool(row["is_sample"]),
+                "observed_bearing_deg": bearing,
+                "road_segment": snap.get("segment_id") if snap.get("matched") else None,
+                "road_name": snap.get("road_name") if snap.get("matched") else None,
+                "oneway": snap.get("oneway") if snap.get("matched") else None,
+                "snap_distance_m": snap.get("snap_distance_m") if snap.get("matched") else None,
+                "vector_status": vector.get("vector_status") if vector else None,
+                "heading_delta_deg": vector.get("heading_delta_deg") if vector else None,
+            },
+        })
+
+    hotspots_list = _rate_clusters(
+        rows, build_hotspots(rows, EPS_METRES, MIN_SAMPLES), EPS_METRES, MIN_SAMPLES,
+    )
+    for spot in hotspots_list:
+        features.append({
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [spot["lng"], spot["lat"]],
+            },
+            "properties": {
+                "feature_type": "hotspot",
+                "count": spot["count"],
+                "radius_m": spot["radius_m"],
+                "peak_band": spot["peak_band"],
+                "witnesses": spot["witnesses"],
+                "report_ids": spot["report_ids"],
+                "stability_verdict": (spot.get("stability") or {}).get("verdict"),
+                "stability_kept": (spot.get("stability") or {}).get("kept"),
+            },
+        })
+
+    collection = {
+        "type": "FeatureCollection",
+        "metadata": {
+            "service": "wrongway",
+            "timezone": tz_label(),
+            "evidence_entries": ledger["entries"],
+            "evidence_head": ledger["head"],
+            "evidence_verified": ledger["verified"],
+        },
+        "features": features,
+    }
+    return JSONResponse(
+        content=collection,
+        media_type="application/geo+json",
+        headers={"Content-Disposition": 'attachment; filename="wrongway-export.geojson"'},
+    )
+
+
+@router.get("/export.csv")
+def export_csv(status: str = "all", category: str = "all") -> Response:
+    """Flat CSV table for spreadsheet review and municipal filing."""
+    with db() as conn:
+        rows = _all_rows(conn)
+
+    if status and status != "all":
+        rows = [row for row in rows if row["status"] == status]
+    if category and category != "all":
+        rows = [row for row in rows if row["category"] == category]
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    zone = tz_label()
+    writer.writerow([
+        "public_id", f"created_at ({zone})", "category", "status", "vehicles",
+        "witnesses", "lat", "lng", "accuracy_m", "observed_bearing_deg",
+        "location_label", "road_segment", "oneway", "snap_distance_m",
+        "vector_status", "is_sample", "description",
+    ])
+    for row in rows:
+        try:
+            vehicles = ",".join(json.loads(row.get("vehicles") or "[]"))
+        except (TypeError, json.JSONDecodeError):
+            vehicles = ""
+        bearing = row.get("observed_bearing_deg")
+        snap = road_topology.snap_to_road(
+            row["lat"], row["lng"],
+            accuracy_m=row.get("accuracy_m"),
+            observed_bearing_deg=bearing,
+        )
+        vector = snap.get("vector") if snap.get("matched") else None
+        writer.writerow([
+            row["public_id"],
+            local_time(row["created_at"]).strftime("%Y-%m-%d %H:%M"),
+            row["category"],
+            row["status"],
+            vehicles,
+            int(row.get("witnesses") or 0),
+            row["lat"],
+            row["lng"],
+            row.get("accuracy_m") if row.get("accuracy_m") is not None else "",
+            bearing if bearing is not None else "",
+            row.get("location_label") or "",
+            snap.get("segment_id") if snap.get("matched") else "",
+            snap.get("oneway") if snap.get("matched") else "",
+            snap.get("snap_distance_m") if snap.get("matched") else "",
+            vector.get("vector_status") if vector else "",
+            bool(row["is_sample"]),
+            row["description"],
+        ])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="wrongway-export.csv"'},
+    )

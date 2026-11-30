@@ -11,7 +11,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 
 from ..database import db
 from ..models import ExtractIn, ExtractionOut, ReportIn, WitnessIn
-from ..services import evidence, tokens
+from ..services import evidence, road_topology, tokens
 from ..services.duplicate import find_corroborating, find_duplicate
 from ..services.extract import extract
 
@@ -49,16 +49,19 @@ def serialise(row) -> dict:
 def _insert(conn, *, public_id: str, created_at: str, description: str, language: str,
             category: str, vehicles: list[str], lat: float, lng: float,
             accuracy_m: float | None, location_source: str, location_label: str | None,
-            status: str, duplicate_of: str | None, is_sample: int = 0) -> None:
+            status: str, duplicate_of: str | None, is_sample: int = 0,
+            observed_bearing_deg: float | None = None,
+            method: str = "rule_based") -> None:
     conn.execute(
         """
         INSERT INTO reports (public_id, created_at, description, language, category, vehicles,
                              lat, lng, accuracy_m, location_source, location_label,
-                             status, duplicate_of, method, is_sample)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rule_based', ?)
+                             status, duplicate_of, method, is_sample, observed_bearing_deg)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (public_id, created_at, description, language, category, json.dumps(vehicles),
-         lat, lng, accuracy_m, location_source, location_label, status, duplicate_of, is_sample),
+         lat, lng, accuracy_m, location_source, location_label, status, duplicate_of,
+         method, is_sample, observed_bearing_deg),
     )
 
 
@@ -73,7 +76,20 @@ def create_report(payload: ReportIn) -> dict:
     reading = extract(payload.description, payload.language)
     category = payload.category or reading["category"]
     vehicles = payload.vehicles or reading["vehicles"]
-    location_label = payload.location_label or reading["location_label"]
+    road_match = road_topology.snap_to_road(
+        payload.lat, payload.lng,
+        accuracy_m=payload.accuracy_m,
+        observed_bearing_deg=payload.observed_bearing_deg,
+    )
+    # Respect an explicit empty/null location_label if the citizen cleared a wrong guess.
+    if "location_label" in payload.model_fields_set:
+        location_label = payload.location_label
+    elif reading["location_label"]:
+        location_label = reading["location_label"]
+    elif road_match.get("matched"):
+        location_label = road_match["corridor"]
+    else:
+        location_label = None
     created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     with db() as conn:
@@ -104,7 +120,8 @@ def create_report(payload: ReportIn) -> dict:
                 language=payload.language, category=category, vehicles=vehicles,
                 lat=payload.lat, lng=payload.lng, accuracy_m=payload.accuracy_m,
                 location_source=payload.location_source, location_label=location_label,
-                status=status, duplicate_of=duplicate_of)
+                status=status, duplicate_of=duplicate_of,
+                observed_bearing_deg=payload.observed_bearing_deg)
 
         # An independent second report confirms the first one too.
         for prior in corroborated_ids:
@@ -120,6 +137,7 @@ def create_report(payload: ReportIn) -> dict:
 
     record = serialise(row)
     record["evidence"] = {"seq": entry["seq"], "hash": entry["hash"], "at": entry["at"]}
+    record["road_match"] = road_match
     record["duplicate_detail"] = (
         {"public_id": duplicate["row"]["public_id"], "distance_m": duplicate["distance_m"],
          "tolerance_m": duplicate["tolerance_m"], "similarity": duplicate["similarity"],
@@ -237,4 +255,9 @@ def get_report(public_id: str) -> dict:
         row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="report not found")
-    return serialise(row)
+    record = serialise(row)
+    record["road_match"] = road_topology.snap_to_road(
+        record["lat"], record["lng"], accuracy_m=record.get("accuracy_m"),
+        observed_bearing_deg=record.get("observed_bearing_deg"),
+    )
+    return record

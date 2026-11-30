@@ -18,6 +18,7 @@
         <a data-nav href="/">Overview</a>
         <a data-nav href="/dashboard">Intelligence</a>
         <a data-nav href="/history">History</a>
+        <a data-nav href="/sensor">Edge Sensor</a>
         <a class="nav-report" href="/report">Report an incident</a>
       </nav>
     </div>
@@ -76,6 +77,8 @@
         </select>
       </div>
       <button class="btn" id="btn-refresh" type="button">Refresh</button>
+      <a class="btn" id="btn-export-geojson" href="/api/analytics/export.geojson">Export GeoJSON</a>
+      <a class="btn" id="btn-export-csv" href="/api/analytics/export.csv">Export CSV</a>
     </div>
 
     <section class="map-workspace" aria-label="Incident map">
@@ -87,6 +90,9 @@
           </button>
           <button class="console-btn" id="btn-patrol" type="button" aria-pressed="false">
             Patrol route
+          </button>
+          <button class="console-btn" id="btn-topology" type="button" aria-pressed="false">
+            One-way lanes
           </button>
         </div>
         <label class="map-lens" for="hour-lens">

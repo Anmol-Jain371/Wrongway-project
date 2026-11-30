@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .database import db, init_db
-from .routes import analytics, evidence, reports
+from .routes import analytics, evidence, reports, telemetry
 from .services import evidence as ledger
 
 STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
@@ -54,6 +54,7 @@ class LiveStaticFiles(StaticFiles):
 app.include_router(reports.router)
 app.include_router(analytics.router)
 app.include_router(evidence.router)
+app.include_router(telemetry.router)
 app.mount("/static", LiveStaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -94,3 +95,9 @@ def history_page() -> FileResponse:
 def brief_page() -> FileResponse:
     """The civic brief as a printable document, not just clipboard text."""
     return _page("brief.html")
+
+
+@app.get("/sensor", include_in_schema=False)
+def sensor_page() -> FileResponse:
+    """Hands-free edge sensor fusion and trajectory replay console."""
+    return _page("sensor.html")

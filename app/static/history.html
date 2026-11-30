@@ -16,6 +16,7 @@
         <a data-nav href="/">Overview</a>
         <a data-nav href="/dashboard">Intelligence</a>
         <a data-nav href="/history">History</a>
+        <a data-nav href="/sensor">Edge Sensor</a>
         <a class="nav-report" href="/report">Report an incident</a>
       </nav>
     </div>
@@ -34,6 +35,20 @@
       <h1>Report history</h1>
       <p>Every submitted report keeps its ID, time, location and verification status.</p>
     </div>
+
+    <section class="ledger-card" id="ledger-card" aria-label="Cryptographic evidence chain">
+      <div class="row-between">
+        <div>
+          <span class="field-label" style="margin: 0;">Evidence ledger · HMAC-SHA256</span>
+          <p class="hint" id="ledger-summary" style="margin: 4px 0 0;">Verifying chain…</p>
+        </div>
+        <div class="btn-row" style="margin: 0;">
+          <button class="btn" id="btn-toggle-blocks" type="button">Inspect blocks</button>
+          <button class="btn" id="btn-verify-chain" type="button">Verify chain</button>
+        </div>
+      </div>
+      <div class="ledger-blocks" id="ledger-blocks" hidden></div>
+    </section>
 
     <div class="history-toolbar">
       <div style="display: flex; gap: 16px; flex-wrap: wrap;">

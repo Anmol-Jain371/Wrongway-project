@@ -182,7 +182,7 @@ _LANDMARK_NOISE = re.compile(
     r"\b(?:bus\s+(?:stop|stand|bay|depot)|auto\s+stand|taxi\s+stand|car\s+park(?:ing)?|"
     r"bike\s+parking|two[- ]wheeler\s+parking|lorry\s+stand|truck\s+stand)\b"
     # The same landmarks in Kannada, Hindi, Marathi, Telugu and Tamil.
-    r"|ಬಸ್\s*ನಿಲ್ದಾಣ|ಬಸ್\s*ಸ್ಟಾಪ್|ऑಟೋ\s*ಸ್ಟ್ಯಾಂಡ್"
+    r"|ಬಸ್\s*ನಿಲ್ದಾಣ|ಬಸ್\s*ಸ್ಟಾಪ್|ಆಟೋ\s*ಸ್ಟ್ಯಾಂಡ್"
     r"|बस\s*स्टॉप|बस\s*स्टैंड|बस\s*स्थानक|ऑटो\s*स्टैंड|ऑटो\s*स्टँड"
     r"|బస్\s*స్టాప్|ఆటో\s*స్టాండ్|பஸ்\s*நிலையம்|ஆட்டோ\s*நிலையம்",
     re.I,

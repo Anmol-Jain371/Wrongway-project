@@ -18,6 +18,7 @@
         <a data-nav href="/">Overview</a>
         <a data-nav href="/dashboard">Intelligence</a>
         <a data-nav href="/history">History</a>
+        <a data-nav href="/sensor">Edge Sensor</a>
         <a class="nav-report" href="/report">Report an incident</a>
       </nav>
     </div>
@@ -95,10 +96,14 @@
           </div>
 
           <p class="example" id="example">
-            Try: “Two bikes came from the wrong side near the main junction.” ·
-            “ಸಿಲ್ಕ್ ಬೋರ್ಡ್ ಹತ್ತಿರ ಬೈಕ್ ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿದೆ.” ·
-            “बाइक गलत दिशा में आ रही थी।”
+            One-tap demo phrases (no mic required):
           </p>
+          <div class="preset-chips" id="preset-chips">
+            <button class="preset-chip" type="button" data-lang="en-IN" data-text="Two bikes came from the wrong side near Silk Board junction.">English · Silk Board bikes</button>
+            <button class="preset-chip" type="button" data-lang="kn-IN" data-text="ಸಿಲ್ಕ್ ಬೋರ್ಡ್ ಜಂಕ್ಷನ್ ಹತ್ತಿರ ಎರಡು ಬೈಕ್ ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿವೆ.">ಕನ್ನಡ · ಸಿಲ್ಕ್ ಬೋರ್ಡ್</button>
+            <button class="preset-chip" type="button" data-lang="hi-IN" data-text="मराठाहल्ली पुल के पास बाइक उल्टी दिशा में आ रही थी।">हिन्दी · मराठाहल्ली</button>
+            <button class="preset-chip" type="button" data-lang="en-IN" data-text="Cars parked in the no parking zone near Hebbal bus stop.">English · Hebbal parking</button>
+          </div>
         </div>
       </div>
 
@@ -157,6 +162,31 @@
         <span class="mono" id="coords">not set</span>
         <span class="hint" id="coords-source">No location yet</span>
       </div>
+      <p class="hint" id="road-snap-note" style="margin-top: 6px;"></p>
+
+      <div class="vector-box">
+        <div class="row-between">
+          <span class="field-label" style="margin: 0;">Observed vehicle heading · optional</span>
+          <span class="mono hint" id="bearing-label">not set</span>
+        </div>
+        <p class="hint" style="margin: 4px 0 0;">
+          Pick the direction the violating vehicle was moving (or read your device compass) to verify against one-way flow.
+        </p>
+        <div class="compass-grid" id="compass-grid">
+          <button class="compass-btn" type="button" data-bearing="0">N 0°</button>
+          <button class="compass-btn" type="button" data-bearing="45">NE 45°</button>
+          <button class="compass-btn" type="button" data-bearing="90">E 90°</button>
+          <button class="compass-btn" type="button" data-bearing="135">SE 135°</button>
+          <button class="compass-btn" type="button" data-bearing="180">S 180°</button>
+          <button class="compass-btn" type="button" data-bearing="225">SW 225°</button>
+          <button class="compass-btn" type="button" data-bearing="270">W 270°</button>
+          <button class="compass-btn" type="button" data-bearing="315">NW 315°</button>
+          <button class="compass-btn" type="button" id="btn-opposing-flow" hidden>Opposing flow</button>
+          <button class="compass-btn" type="button" id="btn-device-compass">Use compass</button>
+          <button class="compass-btn" type="button" id="btn-clear-bearing">Clear</button>
+        </div>
+        <div class="callout" id="vector-diagnostic" hidden style="margin-top: 10px;"></div>
+      </div>
 
       <p class="error" id="error-2" role="alert"></p>
       <div class="btn-row">
@@ -177,6 +207,7 @@
           <tr><th scope="row">Category</th><td id="confirm-category"></td></tr>
           <tr><th scope="row">Vehicles</th><td id="confirm-vehicles"></td></tr>
           <tr><th scope="row">Location</th><td id="confirm-location"></td></tr>
+          <tr><th scope="row">Observed vector</th><td id="confirm-vector"></td></tr>
           <tr><th scope="row">Spoken language</th><td id="confirm-language"></td></tr>
         </tbody>
       </table>

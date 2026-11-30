@@ -11,14 +11,16 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime
+
+from .timeutil import LOCAL_TZ, hour_of_iso, tz_label
 
 NIGHT_HOURS = set(range(20, 24)) | set(range(0, 6))
 
 
 def _hour_of(iso: str) -> int:
     try:
-        return datetime.fromisoformat(iso).astimezone(timezone.utc).hour
+        return hour_of_iso(iso)
     except (ValueError, TypeError):
         return 0
 
@@ -52,7 +54,7 @@ def build_forecast(rows: list[dict], now_hour: int | None = None,
     from app.services.corridor import normalise_label, title_label
 
     voter_trust = voter_trust or {}
-    now_hour = datetime.now(timezone.utc).hour if now_hour is None else now_hour
+    now_hour = datetime.now(LOCAL_TZ).hour if now_hour is None else now_hour
     horizon = max(1, min(6, int(horizon)))
 
     groups: dict[str, list[dict]] = defaultdict(list)
@@ -123,6 +125,7 @@ def build_forecast(rows: list[dict], now_hour: int | None = None,
     return {
         "now_hour": now_hour,
         "horizon": horizon,
+        "timezone": tz_label(),
         "corridors": corridors,
         "method": "smoothed_time_of_day_baseline",
         "note": "Not a trained model: a smoothed share of past reports at each hour of "

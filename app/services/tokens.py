@@ -34,6 +34,7 @@ KEY_NAME = "device.key"
 PREFIX = "w1"
 WITNESS_WINDOW = timedelta(hours=1)
 WITNESS_LIMIT = 12
+ISSUE_LIMIT = 30
 
 
 def key_path() -> pathlib.Path:
@@ -111,4 +112,22 @@ def note_witness(conn, device_id: str) -> int:
     ).fetchone()["n"]
 
 
-__all__ = ["issue", "identify", "note_witness", "InvalidToken", "WITNESS_LIMIT", "WITNESS_WINDOW"]
+def note_issue(conn, client_ip: str) -> int:
+    """Record a device-token issuance attempt and return how many this IP made this hour."""
+    now = datetime.now(timezone.utc)
+    bucket = f"ip:{client_ip}"
+    conn.execute(
+        "INSERT INTO device_events (device_id, kind, at) VALUES (?, 'issue', ?)",
+        (bucket, now.isoformat(timespec="seconds")),
+    )
+    since = (now - WITNESS_WINDOW).isoformat(timespec="seconds")
+    return conn.execute(
+        "SELECT COUNT(*) AS n FROM device_events WHERE device_id = ? AND kind = 'issue' AND at >= ?",
+        (bucket, since),
+    ).fetchone()["n"]
+
+
+__all__ = [
+    "issue", "identify", "note_witness", "note_issue",
+    "InvalidToken", "WITNESS_LIMIT", "ISSUE_LIMIT", "WITNESS_WINDOW",
+]

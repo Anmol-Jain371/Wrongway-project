@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#191c1f" />
+  <title>Edge Sensor · WRONGWAY</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-in">
+      <a class="brand" href="/"><span class="brand-mark">W</span><span class="brand-word">WRONGWAY</span></a>
+      <span class="brand-meta">Civic road-safety reporting · Bengaluru</span>
+      <nav class="nav-links" aria-label="Primary">
+        <a data-nav href="/">Overview</a>
+        <a data-nav href="/dashboard">Intelligence</a>
+        <a data-nav href="/history">History</a>
+        <a data-nav href="/sensor">Edge Sensor</a>
+        <a class="nav-report" href="/report">Report an incident</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="notice-bar">
+    <div class="notice-in">
+      <b>Zero-PII Edge Telemetry</b>
+      <span>Screen-free kinematic detection: evaluates speed, GPS error bounds, and one-way topology locally without storing raw video or audio.</span>
+    </div>
+  </div>
+
+  <main class="shell">
+    <div class="console-head">
+      <div>
+        <p class="kicker">Autonomous edge sensor fusion</p>
+        <h1>Hands-free wrong-way detector</h1>
+        <p>
+          Fuses GPS speed/heading, device compass orientation, and optional offscreen camera motion
+          against mapped one-way road geometry. Only sustained opposing runs emit a zero-PII alert.
+        </p>
+      </div>
+      <dl class="console-meta">
+        <div>
+          <dt>Mode</dt>
+          <dd id="sensor-mode">Standby</dd>
+        </div>
+        <div>
+          <dt>Dead-zone queue</dt>
+          <dd id="bundle-count">0</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="toolbar" style="margin-top: 14px;">
+      <button class="btn btn-accent" id="btn-live-sensor" type="button">Start live device sensors</button>
+      <button class="btn" id="btn-camera-flow" type="button">Enable edge camera flow (no video saved)</button>
+      <button class="btn" id="btn-sync-bundle" type="button">Sync dead-zone bundle</button>
+    </div>
+
+    <section class="section">
+      <div class="module">
+        <div class="row-between" style="align-items: baseline;">
+          <h3>Trajectory replay (for indoor / auditorium testing)</h3>
+          <span class="badge badge-sample">SIMULATED TELEMETRY</span>
+        </div>
+        <p class="hint">
+          Plays realistic multi-sample kinematic traces through the exact backend fusion pipeline.
+          Triggered reports are stored with <code>is_sample = true</code> so live citizen data stays separate.
+        </p>
+        <div class="btn-row" style="margin-top: 10px;">
+          <button class="btn" id="sim-silk-opposing" type="button">Replay: Silk Board wrong-way (opposing 78°)</button>
+          <button class="btn" id="sim-marathahalli-legal" type="button">Replay: Marathahalli legal flow (170°)</button>
+          <button class="btn" id="sim-hebbal-noisy" type="button">Replay: Hebbal ±180 m GPS spike (suppressed)</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="map-workspace" aria-label="Sensor trajectory map">
+      <div class="map-split">
+        <div class="map" id="sensor-map"></div>
+        <aside class="map-aside">
+          <h2 class="aside-title">4-Gate Pipeline <span>live</span></h2>
+          <ul class="list" id="gate-list">
+            <li class="list-item"><span>1. Motion gate (&ge; 1.8 m/s)</span><strong class="mono" id="gate-speed">—</strong></li>
+            <li class="list-item"><span>2. GPS accuracy (&le; 45 m)</span><strong class="mono" id="gate-acc">—</strong></li>
+            <li class="list-item"><span>3. One-way topology lock</span><strong class="mono" id="gate-topo">—</strong></li>
+            <li class="list-item"><span>4. Sustained opposing (&ge; 3 pts / 2s)</span><strong class="mono" id="gate-run">—</strong></li>
+          </ul>
+          <div class="callout" id="sensor-verdict" style="margin-top: 14px;">
+            Waiting for live device sensors or a trajectory replay.
+          </div>
+          <p class="hint mono" id="sensor-privacy" style="margin-top: 10px;">
+            raw_audio=false · raw_video=false · pii_redacted=true
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <video id="edge-video" muted playsinline hidden></video>
+    <canvas id="edge-canvas" width="64" height="48" hidden></canvas>
+  </main>
+
+  <footer class="site-foot">
+    <p>
+      Edge alerts only fire when all four physical and topological gates hold concurrently.
+      Offline detections buffer in IndexedDB and upload atomically via <code>/api/telemetry/sync-bundle</code>.
+    </p>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/js/basemap.js"></script>
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/sensor.js"></script>
+</body>
+</html>

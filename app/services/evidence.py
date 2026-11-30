@@ -77,6 +77,8 @@ def report_payload(row) -> dict:
     for field in ("lat", "lng", "accuracy_m"):
         if payload[field] is not None:
             payload[field] = round(float(payload[field]), 6)
+    if record.get("observed_bearing_deg") is not None:
+        payload["observed_bearing_deg"] = round(float(record["observed_bearing_deg"]), 1)
     payload["is_sample"] = int(payload["is_sample"] or 0)
     return payload
 

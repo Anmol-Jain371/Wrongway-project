@@ -4,14 +4,6 @@ const label = new URLSearchParams(location.search).get("label") || "";
 const doc = document.getElementById("brief-doc");
 let briefText = "";
 
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
 async function render() {
   if (!label) {
     doc.innerHTML =
@@ -45,7 +37,7 @@ async function render() {
 
       <h2>Reports</h2>
       <table class="brief-table">
-        <thead><tr><th>ID</th><th>When (UTC)</th><th>Category</th><th>Status</th></tr></thead>
+        <thead><tr><th>ID</th><th>When (${escapeHtml(brief.timezone || "IST")})</th><th>Category</th><th>Status</th></tr></thead>
         <tbody>
           ${brief.reports
             .map(

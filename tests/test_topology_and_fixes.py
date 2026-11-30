@@ -1,0 +1,196 @@
+"""Tests for road topology, GeoJSON/CSV exports, rate limits, and regression fixes."""
+
+import csv
+import io
+
+from app.database import db
+from app.services import road_topology, tokens
+from app.services.extract import extract_vehicles
+from app.services.forecast import build_forecast
+
+
+def test_forecast_uses_ist_reporting_zone():
+    # 16:30 UTC == 22:00 IST (night in Bengaluru, afternoon in UTC).
+    rows = [
+        {
+            "public_id": "WW-IST-1",
+            "location_label": "Hebbal flyover",
+            "category": "wrong_way",
+            "lat": 13.0358,
+            "lng": 77.5970,
+            "created_at": "2026-11-29T16:30:00+00:00",
+            "witnesses": 0,
+        }
+    ]
+    payload = build_forecast(rows, now_hour=21)
+    assert payload["timezone"] == "UTC+05:30"
+    assert payload["corridors"][0]["peak_hour"] == 22
+
+
+def test_civic_brief_uses_reporting_zone_timestamps(client, report_payload):
+    created = client.post(
+        "/api/reports",
+        json=dict(report_payload, location_label="Silk Board junction", lat=12.9172, lng=77.6229),
+    ).json()
+    brief = client.get("/api/analytics/brief", params={"label": "Silk Board junction"}).json()
+    assert brief["timezone"] == "UTC+05:30"
+    assert "UTC+05:30" in brief["text"]
+    assert created["public_id"] in brief["text"]
+
+
+def test_kannada_auto_stand_is_stripped_as_landmark():
+    text = "ಆಟೋ ಸ್ಟ್ಯಾಂಡ್ ಹತ್ತಿರ ಕಾರ್ ತಪ್ಪು ದಿಕ್ಕಿನಲ್ಲಿ ಬರುತ್ತಿದೆ"
+    vehicles = extract_vehicles(text)
+    assert vehicles == ["car"]
+
+
+def test_explicit_cleared_location_label_is_respected(client, report_payload):
+    # Explicit null means the user intentionally cleared the extracted location.
+    cleared = client.post(
+        "/api/reports",
+        json=dict(report_payload, location_label=None, lat=12.90, lng=77.50),
+    )
+    assert cleared.status_code == 201
+    assert cleared.json()["location_label"] is None
+
+    # Omitting location_label allows extraction / topology snapping to fill it.
+    extracted = client.post("/api/reports", json=report_payload)
+    assert extracted.status_code == 201
+    assert extracted.json()["location_label"] == "main junction"
+
+
+def test_device_minting_is_rate_limited(client):
+    statuses = [client.post("/api/devices").status_code for _ in range(tokens.ISSUE_LIMIT + 1)]
+    assert statuses[:-1] == [201] * tokens.ISSUE_LIMIT
+    assert statuses[-1] == 429
+
+
+def test_snap_to_road_matches_silk_board_and_discounts_imprecise_gps():
+    tight = road_topology.snap_to_road(12.9173, 77.6230, accuracy_m=10.0)
+    sloppy = road_topology.snap_to_road(12.9173, 77.6230, accuracy_m=150.0)
+    assert tight["matched"] is True
+    assert tight["segment_id"] == "BLR-SILK-WB"
+    assert tight["oneway"] is True
+    assert tight["snap_confidence"] > sloppy["snap_confidence"]
+
+
+def test_heading_delta_detects_opposing_oneway_vector():
+    # Silk Board westbound flows ~258 deg; ~78 deg is head-on wrong-way.
+    opposing = road_topology.snap_to_road(
+        12.9173, 77.6230, accuracy_m=10.0, observed_bearing_deg=78.0,
+    )
+    aligned = road_topology.snap_to_road(
+        12.9173, 77.6230, accuracy_m=10.0, observed_bearing_deg=258.0,
+    )
+    assert opposing["vector"]["vector_status"] == "opposing_oneway"
+    assert opposing["vector"]["opposing_oneway"] is True
+    assert opposing["vector"]["heading_delta_deg"] >= 135.0
+    assert aligned["vector"]["vector_status"] == "aligned_with_flow"
+    assert aligned["vector"]["opposing_oneway"] is False
+
+
+def test_two_way_corridor_does_not_flag_opposing_oneway():
+    snap = road_topology.snap_to_road(
+        12.9750, 77.6411, accuracy_m=12.0, observed_bearing_deg=180.0,
+    )
+    assert snap["matched"] is True
+    assert snap["oneway"] is False
+    assert snap["vector"]["vector_status"] == "two_way_corridor"
+    assert snap["vector"]["opposing_oneway"] is False
+
+
+def test_unlabelled_pin_auto_assigns_corridor_from_topology(client):
+    response = client.post(
+        "/api/reports",
+        json={
+            "description": "Bike coming wrong way fast.",
+            "language": "en-IN",
+            "lat": 12.9569,
+            "lng": 77.7011,
+            "accuracy_m": 15.0,
+            "location_source": "gps",
+            "observed_bearing_deg": 0.0,
+        },
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["location_label"] == "Marathahalli bridge"
+    assert body["road_match"]["matched"] is True
+    assert body["road_match"]["segment_id"] == "BLR-MRTH-SB"
+    assert body["road_match"]["vector"]["opposing_oneway"] is True
+
+
+def test_topology_endpoints_and_geojson_csv_exports(client, report_payload):
+    client.post("/api/reports", json=dict(report_payload, lat=12.9172, lng=77.6229))
+    client.post(
+        "/api/reports",
+        json=dict(
+            report_payload,
+            description="A scooter came head-on down the Silk Board ramp.",
+            lat=12.9174,
+            lng=77.6231,
+        ),
+    )
+
+    topo = client.get("/api/analytics/topology").json()
+    assert topo["count"] >= 10
+    assert topo["oneway_segments"] >= 9
+
+    check = client.get(
+        "/api/analytics/topology/check",
+        params={"lat": 12.9172, "lng": 77.6229, "bearing_deg": 80.0},
+    ).json()
+    assert check["matched"] is True
+    assert check["vector"]["opposing_oneway"] is True
+
+    geo_resp = client.get("/api/analytics/export.geojson")
+    assert geo_resp.status_code == 200
+    assert "application/geo+json" in geo_resp.headers["content-type"]
+    geo = geo_resp.json()
+    assert geo["type"] == "FeatureCollection"
+    assert geo["metadata"]["evidence_verified"] is True
+    feature_types = {f["properties"]["feature_type"] for f in geo["features"]}
+    assert "report" in feature_types
+    assert "hotspot" in feature_types
+
+    csv_resp = client.get("/api/analytics/export.csv")
+    assert csv_resp.status_code == 200
+    assert "text/csv" in csv_resp.headers["content-type"]
+    rows = list(csv.reader(io.StringIO(csv_resp.text)))
+    assert len(rows) == 3  # header + 2 reports
+    assert rows[0][0] == "public_id"
+    assert "BLR-SILK-WB" in rows[1]
+
+
+def test_observed_bearing_persists_in_db_map_and_breaks_chain_if_tampered(client, report_payload):
+    created = client.post(
+        "/api/reports",
+        json=dict(report_payload, lat=12.9173, lng=77.6230, observed_bearing_deg=78.0),
+    ).json()
+    pid = created["public_id"]
+
+    fetched = client.get(f"/api/reports/{pid}").json()
+    assert fetched["observed_bearing_deg"] == 78.0
+    assert fetched["road_match"]["vector"]["opposing_oneway"] is True
+
+    map_payload = client.get("/api/analytics/map").json()
+    rep = map_payload["reports"][0]
+    assert rep["observed_bearing_deg"] == 78.0
+    assert rep["vector_opposing"] is True
+    assert rep["vector_status"] == "opposing_oneway"
+
+    geo = client.get("/api/analytics/export.geojson").json()
+    props = [f["properties"] for f in geo["features"] if f["properties"]["feature_type"] == "report"][0]
+    assert props["observed_bearing_deg"] == 78.0
+    assert props["vector_status"] == "opposing_oneway"
+
+    assert client.get("/api/evidence/chain").json()["verified"] is True
+    with db() as conn:
+        conn.execute(
+            "UPDATE reports SET observed_bearing_deg = 258.0 WHERE public_id = ?",
+            (pid,),
+        )
+    broken = client.get("/api/evidence/chain").json()
+    assert broken["verified"] is False
+    assert broken["broken"]["ref"] == pid
+

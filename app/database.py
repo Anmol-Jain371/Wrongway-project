@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS reports (
     duplicate_of    TEXT,
     method          TEXT NOT NULL DEFAULT 'rule_based',
     is_sample       INTEGER NOT NULL DEFAULT 0,
-    witnesses       INTEGER NOT NULL DEFAULT 0
+    witnesses       INTEGER NOT NULL DEFAULT 0,
+    observed_bearing_deg REAL
 );
 CREATE INDEX IF NOT EXISTS idx_reports_created ON reports (created_at);
 CREATE INDEX IF NOT EXISTS idx_reports_status ON reports (status);
@@ -90,6 +91,8 @@ def init_db() -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(reports)")}
         if "witnesses" not in columns:
             conn.execute("ALTER TABLE reports ADD COLUMN witnesses INTEGER NOT NULL DEFAULT 0")
+        if "observed_bearing_deg" not in columns:
+            conn.execute("ALTER TABLE reports ADD COLUMN observed_bearing_deg REAL")
         # device_id was added with server-signed tokens; older votes keep NULL.
         vote_columns = {row["name"] for row in conn.execute("PRAGMA table_info(witness_votes)")}
         if "device_id" not in vote_columns:

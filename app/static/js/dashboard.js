@@ -16,6 +16,7 @@ const basemap = OrbitsBasemap.install(map, {
 const reportLayer = L.layerGroup().addTo(map);
 const hotspotLayer = L.layerGroup().addTo(map);
 const patrolLayer = L.layerGroup();
+const topologyLayer = L.layerGroup();
 
 /* ------------------------------------------------------------------
    Risk bloom — a hand-rolled canvas density layer.
@@ -99,6 +100,7 @@ let reportMarkers = []; // { marker, hour }
 let reportPoints = []; // { lat, lng, hour, weight }
 let hourWindow = null; // start of a 3-hour window, or null for every hour
 let patrolData = null;
+let topologyData = null;
 
 const padHour = (hour) => String(hour).padStart(2, "0");
 
@@ -264,6 +266,13 @@ function renderHotspots(payload) {
   });
 }
 
+function vectorEndpoint(lat, lng, bearingDeg, metres) {
+  const rad = (bearingDeg * Math.PI) / 180;
+  const dLat = (metres * Math.cos(rad)) / 111320;
+  const dLng = (metres * Math.sin(rad)) / (111320 * Math.max(0.01, Math.cos((lat * Math.PI) / 180)));
+  return [lat + dLat, lng + dLng];
+}
+
 function renderReports(payload) {
   reportLayer.clearLayers();
   reportMarkers = [];
@@ -272,10 +281,19 @@ function renderReports(payload) {
   payload.reports.forEach((report) => {
     const colour = STATUS_COLOURS[report.status] || "#a8b0ba";
     const hour = reportHour(report);
+    const vectorNote =
+      report.observed_bearing_deg !== null && report.observed_bearing_deg !== undefined
+        ? `<br>vector ${Math.round(report.observed_bearing_deg)}°` +
+          (report.vector_opposing
+            ? ` · <strong style="color:#df5a1f;">opposing one-way (${report.heading_delta_deg}° delta)</strong>`
+            : report.vector_status
+            ? ` · ${escapeHtml(report.vector_status.replace(/_/g, " "))}`
+            : "")
+        : "";
     const marker = L.circleMarker([report.lat, report.lng], {
       radius: 8,
-      color: "#14171a",
-      weight: 2,
+      color: report.vector_opposing ? "#df5a1f" : "#14171a",
+      weight: report.vector_opposing ? 2.5 : 2,
       fillColor: colour,
       fillOpacity: 0.9,
     })
@@ -286,8 +304,29 @@ function renderReports(payload) {
           `<span class="mono">${escapeHtml(report.public_id)}</span><br>` +
           `${escapeHtml(timeAgo(report.created_at))} · ${escapeHtml(STATUS_LABELS[report.status])}` +
           (hour === null ? "" : `<br>reporting-zone hour ${padHour(hour)}:00`) +
+          vectorNote +
           (report.is_sample ? "<br><em>sample data</em>" : "")
       );
+
+    if (report.observed_bearing_deg !== null && report.observed_bearing_deg !== undefined) {
+      const vecColor = report.vector_opposing ? "#df5a1f" : "#2f9e78";
+      const end = vectorEndpoint(report.lat, report.lng, report.observed_bearing_deg, 65);
+      L.polyline([[report.lat, report.lng], end], {
+        color: vecColor,
+        weight: 2.5,
+        dashArray: report.vector_opposing ? "5 4" : null,
+        opacity: 0.95,
+      }).addTo(reportLayer);
+      L.marker(end, {
+        interactive: false,
+        icon: L.divIcon({
+          className: "topology-arrow",
+          html: `<span style="display:inline-block;transform:rotate(${report.observed_bearing_deg}deg);color:${vecColor};font-size:13px;font-weight:700;text-shadow:0 0 2px #fff;">▲</span>`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+        }),
+      }).addTo(reportLayer);
+    }
 
     reportMarkers.push({ marker, hour });
     reportPoints.push({ lat: report.lat, lng: report.lng, hour, weight: 1 });
@@ -346,6 +385,57 @@ function togglePatrol() {
     map.removeLayer(patrolLayer);
   }
 
+  button.setAttribute("aria-pressed", String(on));
+  button.classList.toggle("is-active", on);
+}
+
+function renderTopologyOnMap(payload) {
+  topologyLayer.clearLayers();
+  if (!payload || !payload.segments) return;
+
+  payload.segments.forEach((seg) => {
+    const color = seg.oneway ? (seg.wrong_way_count > 0 ? "#df5a1f" : "#0b7285") : "#6d7378";
+    const line = L.polyline([seg.start, seg.end], {
+      color,
+      weight: seg.oneway ? 4 : 2.5,
+      opacity: 0.9,
+      dashArray: seg.oneway ? null : "6 6",
+    }).addTo(topologyLayer);
+
+    const popup =
+      `<strong>${escapeHtml(seg.road_name)}</strong><br>` +
+      `${seg.oneway ? `One-way · ${escapeHtml(seg.legal_direction)} (${seg.legal_bearing_deg}°)` : "Divided two-way arterial"}<br>` +
+      `${seg.report_count} report${seg.report_count === 1 ? "" : "s"} (${seg.wrong_way_count} wrong-way)`;
+    line.bindPopup(popup);
+
+    if (seg.oneway) {
+      L.marker(seg.end, {
+        keyboard: false,
+        icon: L.divIcon({
+          className: "topology-arrow",
+          html: `<span style="display:inline-block;transform:rotate(${seg.legal_bearing_deg}deg);color:${color};font-size:14px;font-weight:700;line-height:1;text-shadow:0 0 3px #fff;">▲</span>`,
+          iconSize: [16, 16],
+          iconAnchor: [8, 8],
+        }),
+      })
+        .addTo(topologyLayer)
+        .bindPopup(popup);
+    }
+  });
+}
+
+async function toggleTopology() {
+  const button = document.getElementById("btn-topology");
+  const on = !map.hasLayer(topologyLayer);
+  if (on) {
+    if (!topologyData) {
+      topologyData = await api("/api/analytics/topology");
+    }
+    renderTopologyOnMap(topologyData);
+    map.addLayer(topologyLayer);
+  } else {
+    map.removeLayer(topologyLayer);
+  }
   button.setAttribute("aria-pressed", String(on));
   button.classList.toggle("is-active", on);
 }
@@ -721,11 +811,16 @@ async function load() {
     const mapQuery = new URLSearchParams();
     if (status !== "all") mapQuery.set("status", status);
     if (category !== "all") mapQuery.set("category", category);
+    const qs = mapQuery.toString();
+    const exportGeo = document.getElementById("btn-export-geojson");
+    const exportCsv = document.getElementById("btn-export-csv");
+    if (exportGeo) exportGeo.href = `/api/analytics/export.geojson${qs ? `?${qs}` : ""}`;
+    if (exportCsv) exportCsv.href = `/api/analytics/export.csv${qs ? `?${qs}` : ""}`;
 
     const [summary, mapData, byHour, corridors, clock, forecast, trends, patrol, matrix] =
       await Promise.all([
         api("/api/analytics/summary"),
-        api(`/api/analytics/map?${mapQuery.toString()}`),
+        api(`/api/analytics/map?${qs}`),
         api("/api/analytics/by-hour"),
         api("/api/analytics/corridors"),
         api("/api/analytics/clock"),
@@ -759,6 +854,10 @@ async function load() {
 
     patrolData = patrol;
     if (map.hasLayer(patrolLayer)) renderPatrolOnMap(patrol);
+    if (map.hasLayer(topologyLayer)) {
+      topologyData = await api("/api/analytics/topology");
+      renderTopologyOnMap(topologyData);
+    }
     note.textContent = new Date().toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
@@ -788,6 +887,7 @@ document.getElementById("btn-bloom").addEventListener("click", (event) => {
 });
 
 document.getElementById("btn-patrol").addEventListener("click", togglePatrol);
+document.getElementById("btn-topology").addEventListener("click", toggleTopology);
 
 document.getElementById("hour-lens").addEventListener("input", (event) => {
   const value = Number(event.target.value);

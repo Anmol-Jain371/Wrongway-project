@@ -133,7 +133,7 @@ public ID appears.
 **On screen:** back to the overview, cursor still near the top.
 
 **Say:**
-> "It runs on one command, with no accounts, no API keys and no paid services, and 89 tests cover the
+> "It runs on one command, with no accounts, no API keys and no paid services, and 126 tests cover the
 > rules. What it isn't: verified incidents, a traffic-authority integration, or a forecast that works
 > on a road nobody has reported yet. Hotspots describe where citizens reported — they don't observe
 > traffic. Correctness over appearance is the whole design brief."

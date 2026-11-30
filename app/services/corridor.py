@@ -26,10 +26,6 @@ _SPACES = re.compile(r"\s+")
 _LEADING_STOPWORDS = re.compile(
     r"^(?:near|at|opposite|behind|beside|close to|around|the|a|an)\s+", re.I
 )
-# Relative phrases describe the same place only from different directions.
-_RELATIVE_TAIL = re.compile(
-    r"\s+(?:side|junction|signal|bridge|flyover|circle|layout|main road|road)$", re.I
-)
 
 MIN_LABEL_LENGTH = 4
 
