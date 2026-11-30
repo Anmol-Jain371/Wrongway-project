@@ -364,7 +364,7 @@ def s04(d: Deck):
         para(c, body, x, top - 10, w - 8, _style(9.7, 13.4, color=INK2))
     c.setFont(MONO, 8.2)
     c.setFillColor(INK3)
-    c.drawString(M, 118, "HISTORY (§ 3) IS THE FOURTH: PUBLIC ID, IST TIME, COORDINATES, STATUS AND WITNESS COUNT FOR EVERY SUBMISSION.")
+    c.drawString(M, 118, "HISTORY (§ 3) INCLUDES LIVE HMAC PROOF AUDIT; EDGE SENSOR (/sensor) ADDS 4-GATE KINEMATIC DETECTION.")
 
 
 def s05(d: Deck):
@@ -428,7 +428,7 @@ def s06(d: Deck):
     c = d.c
     y = d.page("05 · What is actually built", "Claims we can point at.")
     cards = [
-        ("126", "tests, passing, no network and no browser", "pytest"),
+        ("127", "tests, passing, no network and no browser", "pytest"),
         ("6", "pages served by the API, one design system", "app/static"),
         ("6", "languages the API reads; 3 offered in the UI", "en kn hi ta te mr"),
         ("20", "labelled sample reports, never shown unlabelled", "is_sample = 1"),
@@ -515,16 +515,16 @@ def s08(d: Deck):
         c, M, 552, [172, 300, 372, 170],
         ["Dependency", "What we use", "Why this and not the alternative", "If it fails"],
         [
-            ("Python + FastAPI", "3.11+, Pydantic, 17 endpoints",
+            ("Python + FastAPI", "3.11+, Pydantic, 20+ REST endpoints",
              "One process, validation at the boundary, interactive /docs for free", "Any ASGI host"),
             ("SQLite", "One file, configurable path",
              "A prototype has no need for a cluster; a file is inspectable and copies in seconds", "Postgres, same SQL"),
             ("Leaflet + OSM", "Esri Gray Canvas, OSM failover",
              "No key, no billing, readable at 100 m; a paid map adds no product value", "Tiles degrade, markers stay"),
-            ("Web Speech API", "Chrome and Edge, typed fallback",
+            ("Web Speech API", "Chrome and Edge, typed + preset fallback",
              "Free, no key, no audio sent to a vendor we would have to name", "Typed report, same fields"),
-            ("Browser token", "Random value in local storage",
-             "Enough to stop a refresh inflating a count, and nothing worth stealing", "Counts stay per device"),
+            ("Device token", "Server-signed w1.<id>.<hmac>, 12/hr",
+             "Stops refresh/incognito inflation; per-IP minting throttled", "Counts stay per device"),
             ("Docker", "One image, seed on boot",
              "A reviewer should not have to read a setup guide to see the product", "Documented local path"),
         ],
@@ -698,7 +698,7 @@ def s12(d: Deck):
     c.setFont(MONO, 9.4)
     c.setFillColor(INK2)
     c.drawString(bx + 22, 344, "docker compose up --build")
-    c.drawString(bx + 22, 328, "py -m pytest -q         # 126 tests")
+    c.drawString(bx + 22, 328, "py -m pytest -q         # 127 tests")
     rule(c, bx + 22, 314, bx + bw - 22, LINE, 0.6)
 
     c.setFont(MONO, 8.2)
