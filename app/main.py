@@ -6,6 +6,7 @@ Run locally with:
 
 from __future__ import annotations
 
+import os
 import pathlib
 from contextlib import asynccontextmanager
 
@@ -24,6 +25,9 @@ STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    if os.environ.get("VERCEL") or os.environ.get("WRONGWAY_AUTO_SEED") == "1":
+        from .seed import seed
+        seed(reset=False)
     # Reports saved before the evidence chain existed get their entries now, in
     # the order they were made, so the brief never shows a partial ledger.
     with db() as conn:

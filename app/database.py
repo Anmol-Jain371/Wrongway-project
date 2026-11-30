@@ -13,7 +13,8 @@ from contextlib import contextmanager
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
-DB_PATH = os.environ.get("WRONGWAY_DB", str(DATA_DIR / "wrongway.db"))
+_DEFAULT_DB = "/tmp/wrongway.db" if os.environ.get("VERCEL") else str(DATA_DIR / "wrongway.db")
+DB_PATH = os.environ.get("WRONGWAY_DB", _DEFAULT_DB)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS reports (

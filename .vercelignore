@@ -1,0 +1,11 @@
+*.mp4
+data/*.db
+data/*.db-*
+data/*.key
+.pytest_cache/
+__pycache__/
+*.pyc
+.venv/
+venv/
+tests/
+docs/
