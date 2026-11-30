@@ -30,22 +30,33 @@ async function loadHome() {
     duplicateNode.textContent = summary.possible_duplicates;
 
     if (!hotspots.hotspots.length) {
-      listNode.innerHTML = '<li class="list-item"><span>No hotspots yet — they need at least two reports close together.</span></li>';
+      listNode.innerHTML = '<li class="spot-empty">No hotspots yet — they need at least two reports close together.</li>';
       return;
     }
 
-    listNode.innerHTML = hotspots.hotspots
-      .slice(0, 4)
-      .map((spot) => {
+    const nearby = hotspots.hotspots.slice(0, 4);
+    const busiest = Math.max(...nearby.map((spot) => spot.count));
+
+    listNode.innerHTML = nearby
+      .map((spot, index) => {
         const top = Object.entries(spot.categories).sort((a, b) => b[1] - a[1])[0];
+        const width = Math.max(10, Math.round((spot.count / busiest) * 100));
         return `
-          <li class="list-item">
-            <span>
-              <span class="dot dot-${escapeHtml(top ? top[0] : "other")}"></span>
-              <strong>${spot.count} reports</strong> within ${spot.radius_m} m
-              <small>${escapeHtml(BAND_LABELS[spot.peak_band] || spot.peak_band)} · ${escapeHtml(categoryLabel(top ? top[0] : "other"))}</small>
-            </span>
-            <span class="mono">${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}</span>
+          <li class="spot-row">
+            <span class="spot-rank">${String(index + 1).padStart(2, "0")}</span>
+            <div class="spot-main">
+              <div class="spot-line">
+                <span class="dot dot-${escapeHtml(top ? top[0] : "other")}"></span>
+                <strong>${spot.count} reports</strong>
+                <span class="spot-radius">within ${spot.radius_m} m</span>
+              </div>
+              <div class="spot-bar"><i style="width:${width}%"></i></div>
+              <div class="spot-meta">
+                <span>${escapeHtml(BAND_LABELS[spot.peak_band] || spot.peak_band)}</span>
+                <span class="sep">${escapeHtml(categoryLabel(top ? top[0] : "other"))}</span>
+              </div>
+            </div>
+            <span class="spot-coords">${spot.lat.toFixed(4)}<br>${spot.lng.toFixed(4)}</span>
           </li>`;
       })
       .join("");
