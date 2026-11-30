@@ -469,7 +469,7 @@ def s06(d: Deck):
 def s07(d: Deck):
     c = d.c
     y = d.page("06 · Users", "Three people, one report.")
-    heads = [("WHO", M), ("WHAT THEY SEE", 400), ("WHAT THEY GET", 752)]
+    heads = [("WHO", M), ("WHAT THEY GET", 400), ("HOW MANY THERE COULD BE", 890)]
     for head, x in heads:
         c.setFont(MONO, 8.2)
         c.setFillColor(INK3)
@@ -481,25 +481,29 @@ def s07(d: Deck):
             "The rider",
             "Commutes Marathahalli \u2194 Whitefield twice a day. Sees the same wrong-way move most evenings.",
             "No account, no install. Speaks one sentence in English, Kannada or Hindi, checks the draft, submits. The reporting cost is under a minute, one hand, after stopping.",
+            "Millions of daily two-wheeler & car commuters across Bengaluru; starting with 500+ regular peak-hour riders on one pilot stretch.",
         ),
         (
             "The ward engineer",
             "Sits with the traffic police or a ward office, owns a handful of corridors, and is asked \u201cwhere?\u201d",
             "A ranked list of stretches with counts, hours and a printable brief carrying report IDs. The cost of acting is reading one page instead of commissioning a survey.",
+            "Bengaluru's municipal ward engineering offices & ~50 traffic-police station beats; replicable across every Tier-1 Indian city.",
         ),
         (
             "The researcher or reporter",
             "Needs a number they can defend on air or in a filing.",
             "The same brief, with the arithmetic and the source rows visible, recomputable by hand. The cost of trusting it is an afternoon of arithmetic, not faith in a dashboard.",
+            "Hundreds of civic-tech groups, RWAs, road-safety NGOs, and mobility journalists needing auditable street-level data.",
         ),
     ]
-    for i, (who, context, gets) in enumerate(users):
+    for i, (who, context, gets, scale) in enumerate(users):
         cy = [510, 380, 250][i]
         c.setFont(SANSB, 15)
         c.setFillColor(INK)
         c.drawString(M, cy, who)
         para(c, context, M, cy - 12, 296, SMALL)
         para(c, gets, 400, cy - 12, 452, _style(10.2, 14.4, color=INK2))
+        para(c, scale, 890, cy - 12, 316, _style(9.8, 13.8, color=INK2))
         if i < 2:
             rule(c, M, cy - 66, RIGHT, LINE, 0.5)
 

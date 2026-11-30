@@ -17,6 +17,7 @@ venv/
 
 # Local run artefacts
 server.log
+*.mp4
 
 # Editors / OS
 .vscode/
@@ -25,3 +26,5 @@ server.log
 Thumbs.db
 
 data/*.key
+
+.vercel
