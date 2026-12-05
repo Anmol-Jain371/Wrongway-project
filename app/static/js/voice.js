@@ -133,7 +133,7 @@ class VoiceRecorder {
       this.mediaRecorder.onstop = () => {
         if (this.audioChunks.length) {
           const blob = new Blob(this.audioChunks, { type: this.mediaRecorder.mimeType || "audio/webm" });
-          this.onAudio(URL.createObjectURL(blob));
+          this.onAudio(URL.createObjectURL(blob), blob);
         }
         this.audioChunks = [];
         this.mediaRecorder = null;
@@ -245,6 +245,11 @@ class VoiceRecorder {
 
     if (!speechSupported()) {
       this.starting = false;
+      if (this.mediaRecorder) {
+        this.active = true;
+        this.onState("audio-only");
+        return true;
+      }
       this.onError(
         "The microphone works, but this browser has no speech-to-text (Web Speech API). " +
           "Use Chrome or Edge, or type the report — the audio meter on the left is live."

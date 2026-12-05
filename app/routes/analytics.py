@@ -8,7 +8,8 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, HTTPException, Query
+import segno
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ..database import db
@@ -108,6 +109,21 @@ def hotspots(eps_m: float = EPS_METRES, min_samples: int = MIN_SAMPLES) -> dict:
     clusters = build_hotspots(rows, eps_m=max(25.0, min(eps_m, 2000.0)),
                               min_samples=max(2, min(min_samples, 10)))
     clusters = _rate_clusters(rows, clusters, eps_m, min_samples)
+    by_id = {row["public_id"]: row for row in rows}
+    for cluster in clusters:
+        label = next(
+            (
+                by_id[pid].get("location_label")
+                for pid in reversed(cluster["report_ids"])
+                if by_id.get(pid) and by_id[pid].get("location_label")
+            ),
+            None,
+        )
+        if not label:
+            snap = road_topology.snap_to_road(cluster["lat"], cluster["lng"])
+            if snap.get("matched"):
+                label = snap.get("road_name")
+        cluster["location_label"] = label
     return {
         "count": len(clusters),
         "eps_m": eps_m,
@@ -688,4 +704,21 @@ async def live_updates() -> StreamingResponse:
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },
+    )
+
+
+@router.get("/qr.svg")
+def report_qr_svg(request: Request, url: str | None = Query(default=None)) -> Response:
+    """Render an offline/pure-Python SVG QR code pointing to `/report` for multi-phone live demos."""
+    target = (url or "").strip()
+    if not (target.startswith("http://") or target.startswith("https://")) or len(target) > 300:
+        base = str(request.base_url).rstrip("/")
+        target = f"{base}/report"
+    qr = segno.make(target, error="m")
+    buf = io.BytesIO()
+    qr.save(buf, kind="svg", scale=6, border=2, dark="#191c1f", light="#f7f5f1")
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "no-store"},
     )

@@ -60,25 +60,19 @@
       <button class="btn" id="btn-sync-bundle" type="button">Sync dead-zone bundle</button>
     </div>
 
-    <section class="section">
-      <div class="module">
-        <div class="row-between" style="align-items: baseline;">
-          <h3>Trajectory replay (for indoor / auditorium testing)</h3>
-          <span class="badge badge-sample">SIMULATED TELEMETRY</span>
-        </div>
-        <p class="hint">
-          Plays realistic multi-sample kinematic traces through the exact backend fusion pipeline.
-          Triggered reports are stored with <code>is_sample = true</code> so live citizen data stays separate.
-        </p>
-        <div class="btn-row" style="margin-top: 10px;">
-          <button class="btn" id="sim-silk-opposing" type="button">Replay: Silk Board wrong-way (opposing 78°)</button>
-          <button class="btn" id="sim-marathahalli-legal" type="button">Replay: Marathahalli legal flow (170°)</button>
-          <button class="btn" id="sim-hebbal-noisy" type="button">Replay: Hebbal ±180 m GPS spike (suppressed)</button>
-        </div>
+    <div class="replay-strip">
+      <div class="replay-head">
+        <span class="badge badge-sample">SIMULATED REPLAY</span>
+        <span class="hint">Indoor auditorium tests (`is_sample = true`):</span>
       </div>
-    </section>
+      <div class="btn-row" style="margin-top: 0;">
+        <button class="btn" id="sim-silk-opposing" type="button">Silk Board wrong-way (78°)</button>
+        <button class="btn" id="sim-marathahalli-legal" type="button">Marathahalli legal (170°)</button>
+        <button class="btn" id="sim-hebbal-noisy" type="button">Hebbal ±180 m GPS spike (suppressed)</button>
+      </div>
+    </div>
 
-    <section class="map-workspace" aria-label="Sensor trajectory map">
+    <section class="map-workspace" aria-label="Sensor trajectory map" style="margin-top: 14px;">
       <div class="map-split">
         <div class="map" id="sensor-map"></div>
         <aside class="map-aside">

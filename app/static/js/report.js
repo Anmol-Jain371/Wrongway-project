@@ -102,10 +102,34 @@ let lastVoiceError = "";
 
 if (!speechSupported()) {
   $("browser-note").textContent =
-    "This browser has no speech-to-text (Web Speech API). The microphone meter still proves your mic " +
-    "is live; for voice transcripts use Chrome or Edge, or type the report below.";
+    "This browser lacks Web Speech API. Speak and press stop — your audio draft can transcribe via server ASR if configured, or play back cleanly as you type.";
   $("browser-note").className = "callout warn";
   $("browser-note").hidden = false;
+}
+
+async function tryServerTranscribe(blob) {
+  if (!blob || state.description.trim()) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  try {
+    setMicStatus("Checking server audio transcription…", false);
+    const form = new FormData();
+    form.append("file", blob, "voice.webm");
+    form.append("language", state.lang || "en-IN");
+    const res = await fetch("/api/transcribe", { method: "POST", body: form });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.supported && data.text) {
+      syncTranscript(data.text);
+      setMicStatus("Transcribed via server ASR. Review and edit below.", false);
+    } else if (!state.description.trim()) {
+      setMicStatus(
+        "Audio draft captured below. Play it back and type or verify the text (no server ASR key is set).",
+        false
+      );
+    }
+  } catch (_) {
+    /* keep existing mic status and local audio player */
+  }
 }
 
 recorder = new VoiceRecorder({
@@ -113,27 +137,33 @@ recorder = new VoiceRecorder({
   onLevel: (level) => {
     if (waveEl) waveEl.style.setProperty("--level", level.toFixed(3));
   },
-  onAudio: (objectUrl) => {
+  onAudio: (objectUrl, blob) => {
     const wrap = $("audio-draft-wrap");
     const audio = $("audio-draft");
     if (!wrap || !audio || !objectUrl) return;
     if (audio.src && audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
     audio.src = objectUrl;
     wrap.hidden = false;
+    if (!state.description.trim() && blob) {
+      tryServerTranscribe(blob);
+    }
   },
   onTranscript: (text) => {
     syncTranscript(text);
     if (text.trim()) setMicStatus("Transcribing — speak naturally, then press stop.", true);
   },
   onState: (status) => {
-    const engaged = status === "starting" || status === "listening";
-    state.recording = status === "listening";
+    const engaged = status === "starting" || status === "listening" || status === "audio-only";
+    state.recording = status === "listening" || status === "audio-only";
     $("mic-btn").classList.toggle("recording", engaged);
     $("mic-btn").setAttribute("aria-pressed", String(engaged));
     document.body.classList.toggle("recording", engaged);
-    setRecChip(status);
+    setRecChip(status === "audio-only" ? "listening" : status);
     if (status === "starting") setMicStatus("Opening the microphone… allow the permission prompt.", true);
     if (status === "listening") setMicStatus("Listening — speak, then press stop.", true);
+    if (status === "audio-only") {
+      setMicStatus("Recording audio draft — speak, then press stop to transcribe.", true);
+    }
     if (status === "meter-only") {
       setMicStatus("Microphone live. This browser cannot transcribe — type the report.", false);
     }

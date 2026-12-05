@@ -81,6 +81,7 @@
       <button class="btn" id="btn-refresh" type="button">Refresh</button>
       <a class="btn" id="btn-export-geojson" href="/api/analytics/export.geojson">Export GeoJSON</a>
       <a class="btn" id="btn-export-csv" href="/api/analytics/export.csv">Export CSV</a>
+      <button class="btn btn-accent" id="btn-judge-qr" type="button">Live Judge QR</button>
     </div>
 
     <section class="map-workspace" aria-label="Incident map">
@@ -257,6 +258,26 @@
       </div>
     </section>
   </main>
+
+  <div class="qr-modal" id="qr-modal" hidden role="dialog" aria-modal="true" aria-labelledby="qr-title">
+    <div class="qr-dialog">
+      <div class="row-between" style="align-items: center;">
+        <h2 id="qr-title" style="margin: 0; font-size: 1.05rem;">Live multi-phone report QR</h2>
+        <button class="mini-btn" id="qr-close" type="button">Close</button>
+      </div>
+      <p class="hint" style="margin: 8px 0 12px;">
+        Scan with any phone camera to open the voice report workflow and watch live incidents land on this dashboard.
+      </p>
+      <div class="qr-frame">
+        <img id="qr-svg-img" alt="QR code linking to the WRONGWAY voice report page" width="210" height="210" />
+      </div>
+      <div class="mono" id="qr-target-url" style="font-size: 11.5px; word-break: break-all; margin: 10px 0;"></div>
+      <div class="btn-row" style="margin-top: 8px;">
+        <button class="btn" id="qr-copy" type="button">Copy link</button>
+        <a class="btn btn-accent" href="/report">Open report flow</a>
+      </div>
+    </div>
+  </div>
 
   <footer class="site-foot">
     <p>

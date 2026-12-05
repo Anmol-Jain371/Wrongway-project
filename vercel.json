@@ -7,7 +7,7 @@
       "config": {
         "includeFiles": [
           "app/**",
-          "data/sample_reports.json"
+          "data/*.json"
         ]
       }
     }

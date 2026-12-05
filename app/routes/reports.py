@@ -7,11 +7,11 @@ import json
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, File, Form, Header, HTTPException, Query, UploadFile
 
 from ..database import db
 from ..models import ExtractIn, ExtractionOut, ReportIn, WitnessIn
-from ..services import evidence, live_stream, road_topology, tokens
+from ..services import evidence, live_stream, road_topology, tokens, transcribe
 from ..services.duplicate import find_corroborating, find_duplicate
 from ..services.extract import extract
 
@@ -69,6 +69,28 @@ def _insert(conn, *, public_id: str, created_at: str, description: str, language
 def extract_preview(payload: ExtractIn) -> ExtractionOut:
     """Rule-based reading of a transcript, shown as an editable suggestion."""
     return ExtractionOut(**extract(payload.text, payload.language))
+
+
+MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB in-memory cap; raw audio is never saved on disk.
+
+
+@router.post("/transcribe")
+async def transcribe_voice(
+    file: UploadFile = File(...),
+    language: str = Form("en-IN"),
+) -> dict:
+    """Optional server-side transcription for recorded MediaRecorder audio blobs."""
+    audio_bytes = await file.read(MAX_AUDIO_BYTES + 1)
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="audio clip exceeds 10 MB limit")
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="empty audio clip")
+    return transcribe.transcribe_audio(
+        audio_bytes,
+        filename=file.filename or "voice.webm",
+        content_type=file.content_type or "audio/webm",
+        language=language,
+    )
 
 
 @router.post("/reports", status_code=201)

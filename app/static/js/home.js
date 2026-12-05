@@ -47,8 +47,8 @@ async function loadHome() {
             <div class="spot-main">
               <div class="spot-line">
                 <span class="dot dot-${escapeHtml(top ? top[0] : "other")}"></span>
-                <strong>${spot.count} reports</strong>
-                <span class="spot-radius">within ${spot.radius_m} m</span>
+                <strong>${spot.location_label ? escapeHtml(spot.location_label) : `${spot.count} reports`}</strong>
+                <span class="spot-radius">${spot.location_label ? `${spot.count} reports · ` : ""}within ${spot.radius_m} m</span>
               </div>
               <div class="spot-bar"><i style="width:${width}%"></i></div>
               <div class="spot-meta">

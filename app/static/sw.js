@@ -1,7 +1,7 @@
 /* WRONGWAY service worker: keeps the app shell usable offline and lets a
    citizen start a report on a dead stretch of road. Reports themselves are
    queued in IndexedDB by report.js and replayed when connectivity returns. */
-const CACHE = "wrongway-shell-v9";
+const CACHE = "wrongway-shell-v10";
 const SHELL = [
   "/",
   "/report",

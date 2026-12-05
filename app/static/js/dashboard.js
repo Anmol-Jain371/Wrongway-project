@@ -738,6 +738,7 @@ function renderTrends(payload) {
     return;
   }
   list.innerHTML = rising
+    .slice(0, 6)
     .map(
       (item) =>
         `<li class="list-item">
@@ -873,6 +874,40 @@ async function load() {
 document.getElementById("filter-status").addEventListener("change", load);
 document.getElementById("filter-category").addEventListener("change", load);
 document.getElementById("btn-refresh").addEventListener("click", load);
+
+const qrModal = document.getElementById("qr-modal");
+const qrOpenBtn = document.getElementById("btn-judge-qr");
+const qrCloseBtn = document.getElementById("qr-close");
+const qrCopyBtn = document.getElementById("qr-copy");
+const qrImg = document.getElementById("qr-svg-img");
+const qrTargetNode = document.getElementById("qr-target-url");
+
+function openQrModal() {
+  if (!qrModal) return;
+  const targetUrl = `${window.location.origin}/report`;
+  if (qrImg) qrImg.src = `/api/analytics/qr.svg?url=${encodeURIComponent(targetUrl)}`;
+  if (qrTargetNode) qrTargetNode.textContent = targetUrl;
+  qrModal.hidden = false;
+}
+
+if (qrOpenBtn && qrModal) {
+  qrOpenBtn.addEventListener("click", openQrModal);
+  if (qrCloseBtn) qrCloseBtn.addEventListener("click", () => { qrModal.hidden = true; });
+  qrModal.addEventListener("click", (event) => {
+    if (event.target === qrModal) qrModal.hidden = true;
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !qrModal.hidden) qrModal.hidden = true;
+  });
+  if (qrCopyBtn) {
+    qrCopyBtn.addEventListener("click", async () => {
+      const ok = await copyText(`${window.location.origin}/report`);
+      const prev = qrCopyBtn.textContent;
+      qrCopyBtn.textContent = ok ? "Copied" : "Copy failed";
+      setTimeout(() => { qrCopyBtn.textContent = prev; }, 1600);
+    });
+  }
+}
 
 document.getElementById("btn-bloom").addEventListener("click", (event) => {
   const on = !map.hasLayer(bloomLayer);

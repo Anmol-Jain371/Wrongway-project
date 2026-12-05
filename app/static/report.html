@@ -125,73 +125,79 @@
       <h2>Review the report</h2>
       <p class="hint" style="margin: 4px 0 18px;">Correct anything the browser heard incorrectly.</p>
 
-      <div class="field">
-        <label for="review-text">What happened</label>
-        <textarea id="review-text" style="min-height: 120px;"></textarea>
-        <div class="row-between" style="margin-top: 6px;">
-          <span class="hint" id="read-note">Rule-based reading, not AI inference.</span>
-          <button class="btn btn-quiet" id="btn-reread" type="button">Re-read this text</button>
-        </div>
-      </div>
+      <div class="review-split">
+        <div class="review-col">
+          <div class="field">
+            <label for="review-text">What happened</label>
+            <textarea id="review-text" style="min-height: 120px;"></textarea>
+            <div class="row-between" style="margin-top: 6px;">
+              <span class="hint" id="read-note">Rule-based reading, not AI inference.</span>
+              <button class="btn btn-quiet" id="btn-reread" type="button">Re-read this text</button>
+            </div>
+          </div>
 
-      <div class="grid grid-2">
-        <div class="field">
-          <label for="category-select">Incident category</label>
-          <select id="category-select"></select>
-        </div>
-        <div class="field">
-          <span class="field-label">Vehicles involved</span>
-          <div class="check-grid">
-            <label class="check"><input type="checkbox" name="vehicle" value="two_wheeler" /> Two-wheeler</label>
-            <label class="check"><input type="checkbox" name="vehicle" value="car" /> Car</label>
-            <label class="check"><input type="checkbox" name="vehicle" value="auto" /> Auto</label>
-            <label class="check"><input type="checkbox" name="vehicle" value="bus" /> Bus</label>
-            <label class="check"><input type="checkbox" name="vehicle" value="truck" /> Truck</label>
-            <label class="check"><input type="checkbox" name="vehicle" value="unknown" /> Unclear</label>
+          <div class="grid grid-2">
+            <div class="field">
+              <label for="category-select">Incident category</label>
+              <select id="category-select"></select>
+            </div>
+            <div class="field">
+              <span class="field-label">Vehicles involved</span>
+              <div class="check-grid">
+                <label class="check"><input type="checkbox" name="vehicle" value="two_wheeler" /> Two-wheeler</label>
+                <label class="check"><input type="checkbox" name="vehicle" value="car" /> Car</label>
+                <label class="check"><input type="checkbox" name="vehicle" value="auto" /> Auto</label>
+                <label class="check"><input type="checkbox" name="vehicle" value="bus" /> Bus</label>
+                <label class="check"><input type="checkbox" name="vehicle" value="truck" /> Truck</label>
+                <label class="check"><input type="checkbox" name="vehicle" value="unknown" /> Unclear</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="location-label">Location description · optional</label>
+            <input type="text" id="location-label" autocomplete="off" placeholder="e.g. main junction, near the flyover" />
           </div>
         </div>
-      </div>
 
-      <div class="field">
-        <label for="location-label">Location description · optional</label>
-        <input type="text" id="location-label" placeholder="e.g. main junction, near the flyover" />
-      </div>
+        <div class="review-col">
+          <div class="section-head" style="margin-bottom: 8px;">
+            <h3 style="margin: 0;">Where did it happen?</h3>
+            <button class="btn" id="btn-locate" type="button">Use my location</button>
+          </div>
+          <p class="hint" id="gps-status">Waiting for a location.</p>
+          <div class="callout warn" id="gps-error" hidden style="margin-top: 10px;"></div>
+          <div class="map" id="map"></div>
+          <div class="row-between" style="margin-top: 8px;">
+            <span class="mono" id="coords">not set</span>
+            <span class="hint" id="coords-source">No location yet</span>
+          </div>
+          <p class="hint" id="road-snap-note" style="margin-top: 6px;"></p>
 
-      <div class="section-head" style="margin-bottom: 8px;">
-        <h3 style="margin: 0;">Where did it happen?</h3>
-        <button class="btn" id="btn-locate" type="button">Use my location</button>
-      </div>
-      <p class="hint" id="gps-status">Waiting for a location.</p>
-      <div class="callout warn" id="gps-error" hidden style="margin-top: 10px;"></div>
-      <div class="map" id="map"></div>
-      <div class="row-between" style="margin-top: 8px;">
-        <span class="mono" id="coords">not set</span>
-        <span class="hint" id="coords-source">No location yet</span>
-      </div>
-      <p class="hint" id="road-snap-note" style="margin-top: 6px;"></p>
-
-      <div class="vector-box">
-        <div class="row-between">
-          <span class="field-label" style="margin: 0;">Observed vehicle heading · optional</span>
-          <span class="mono hint" id="bearing-label">not set</span>
+          <div class="vector-box">
+            <div class="row-between">
+              <span class="field-label" style="margin: 0;">Observed vehicle heading · optional</span>
+              <span class="mono hint" id="bearing-label">not set</span>
+            </div>
+            <p class="hint" style="margin: 4px 0 0;">
+              Pick the direction the violating vehicle was moving (or read your device compass) to verify against one-way flow.
+            </p>
+            <div class="compass-grid" id="compass-grid">
+              <button class="compass-btn" type="button" data-bearing="0">N 0°</button>
+              <button class="compass-btn" type="button" data-bearing="45">NE 45°</button>
+              <button class="compass-btn" type="button" data-bearing="90">E 90°</button>
+              <button class="compass-btn" type="button" data-bearing="135">SE 135°</button>
+              <button class="compass-btn" type="button" data-bearing="180">S 180°</button>
+              <button class="compass-btn" type="button" data-bearing="225">SW 225°</button>
+              <button class="compass-btn" type="button" data-bearing="270">W 270°</button>
+              <button class="compass-btn" type="button" data-bearing="315">NW 315°</button>
+              <button class="compass-btn" type="button" id="btn-opposing-flow" hidden>Opposing flow</button>
+              <button class="compass-btn" type="button" id="btn-device-compass">Use compass</button>
+              <button class="compass-btn" type="button" id="btn-clear-bearing">Clear</button>
+            </div>
+            <div class="callout" id="vector-diagnostic" hidden style="margin-top: 10px;"></div>
+          </div>
         </div>
-        <p class="hint" style="margin: 4px 0 0;">
-          Pick the direction the violating vehicle was moving (or read your device compass) to verify against one-way flow.
-        </p>
-        <div class="compass-grid" id="compass-grid">
-          <button class="compass-btn" type="button" data-bearing="0">N 0°</button>
-          <button class="compass-btn" type="button" data-bearing="45">NE 45°</button>
-          <button class="compass-btn" type="button" data-bearing="90">E 90°</button>
-          <button class="compass-btn" type="button" data-bearing="135">SE 135°</button>
-          <button class="compass-btn" type="button" data-bearing="180">S 180°</button>
-          <button class="compass-btn" type="button" data-bearing="225">SW 225°</button>
-          <button class="compass-btn" type="button" data-bearing="270">W 270°</button>
-          <button class="compass-btn" type="button" data-bearing="315">NW 315°</button>
-          <button class="compass-btn" type="button" id="btn-opposing-flow" hidden>Opposing flow</button>
-          <button class="compass-btn" type="button" id="btn-device-compass">Use compass</button>
-          <button class="compass-btn" type="button" id="btn-clear-bearing">Clear</button>
-        </div>
-        <div class="callout" id="vector-diagnostic" hidden style="margin-top: 10px;"></div>
       </div>
 
       <p class="error" id="error-2" role="alert"></p>

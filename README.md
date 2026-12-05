@@ -199,7 +199,7 @@ in and a longer menu in a moving vehicle is not a kindness.
 python -m pytest
 ```
 
-135 tests, no network and no browser required. They cover the create/read round trip and ID format,
+140 tests, no network and no browser required. They cover the create/read round trip and ID format,
 validation (blank text, bad coordinates, unknown language), duplicate rules across distance,
 category, time, similarity and GPS accuracy, corroboration (same-category requirement,
 text-independence, confidence ordering), witness voting including one vote per device, the device
@@ -207,8 +207,9 @@ token round trip and its forged-token 401, the twelve-an-hour device limit, the 
 (verifies fresh, breaks on an edited description, breaks on a deleted report, backfills older rows),
 the per-report proof endpoint, hotspot stability across the parameter grid, haversine and DBSCAN
 sanity, corridor normalisation and ranking, trust-weighted witnesses, forecast confidence and rank
-order, the civic brief quoting real report IDs, the IST reporting-zone hour bands, and extraction of
-category, vehicles and place phrases in all six languages.
+order, the civic brief quoting real report IDs, the IST reporting-zone hour bands, extraction of
+category, vehicles and place phrases in all six languages, 280 OpenStreetMap one-way polylines,
+Postgres `DATABASE_URL` SQL compatibility, optional `/api/transcribe`, and `/api/analytics/qr.svg`.
 
 ---
 

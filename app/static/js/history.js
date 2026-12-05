@@ -70,7 +70,7 @@ async function loadHistory() {
                 ? `<br><small class="hint">dup of <span class="mono">${escapeHtml(report.duplicate_of)}</span></small>`
                 : ""
             }
-            <div class="btn-row" style="margin-top: 6px; gap: 6px;">
+            <div class="btn-row witness-actions" style="margin-top: 6px; gap: 6px;">
               <button class="witness-btn" type="button" data-witness="${escapeHtml(report.public_id)}">I saw this too</button>
               <button class="witness-btn" type="button" data-proof="${escapeHtml(report.public_id)}">Verify proof</button>
             </div>

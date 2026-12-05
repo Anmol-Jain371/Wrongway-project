@@ -1,23 +1,21 @@
 """Road-topology snapping and one-way vector verification.
 
-A GPS pin in isolation only states where a phone stood; it does not state
-whether the road itself is a divided one-way carriageway or which direction
-legal traffic flows. This module provides a transparent, pure-Python local
-topology table for major Bengaluru corridors and computes:
+Combines:
+1. 20 curated Bengaluru arterial & flyover stretches (`SEGMENTS`) with canonical
+   corridor labels.
+2. 280 real OpenStreetMap `oneway=yes` polylines (`data/blr_oneway.json`) covering
+   Electronic City, Silk Board–Bellandur, CBD–Indiranagar, and Kengeri–Jayanagar,
+   indexed in a 0.01-degree (~1.1 km) spatial grid for sub-millisecond snapping.
 
-1. Orthogonal point-to-segment projection onto the nearest carriageway.
-2. Uncertainty-bounded snap confidence (imprecise GPS pins discount certainty).
-3. Heading-delta vector check when an observed vehicle bearing is supplied:
-   comparing observed motion against legal one-way flow (delta >= 135 deg
-   indicates an opposing wrong-way vector).
-
-Like everything else in WRONGWAY, this is a deterministic geometry check—not
-a hidden routing black box—and its parameters are returned alongside every match.
+Computes orthogonal point-to-segment projection, GPS-uncertainty-discounted snap
+confidence, and heading-delta verification (`delta >= 135 deg` opposes one-way flow).
 """
 
 from __future__ import annotations
 
+import json
 import math
+import pathlib
 from dataclasses import dataclass
 
 from .duplicate import ACCURACY_FLOOR_M, uncertainty_radius
@@ -27,6 +25,8 @@ _METRES_PER_DEG_LAT = 111_320.0
 DEFAULT_SNAP_MAX_M = 120.0
 OPPOSING_ANGLE_DEG = 135.0
 ALIGNED_ANGLE_DEG = 45.0
+GRID_STEP_DEG = 0.01
+OSM_DATA_PATH = pathlib.Path(__file__).resolve().parent.parent.parent / "data" / "blr_oneway.json"
 
 
 @dataclass(frozen=True)
@@ -43,7 +43,7 @@ class RoadSegment:
     max_snap_m: float = DEFAULT_SNAP_MAX_M
 
 
-# Major Bengaluru one-way stretches, flyovers, ramps and service roads aligned
+# Major Bengaluru stretches, flyovers, ramps and service roads aligned
 # with OpenStreetMap arterial geometry. Bearing is computed from start -> end.
 SEGMENTS: tuple[RoadSegment, ...] = (
     RoadSegment(
@@ -209,6 +209,50 @@ SEGMENTS: tuple[RoadSegment, ...] = (
 )
 
 
+def _cell_of(lat: float, lng: float) -> tuple[int, int]:
+    return (int(math.floor(lat / GRID_STEP_DEG)), int(math.floor(lng / GRID_STEP_DEG)))
+
+
+def _load_osm_segments() -> tuple[tuple[RoadSegment, ...], dict[tuple[int, int], list[RoadSegment]], int]:
+    if not OSM_DATA_PATH.exists():
+        return (), {}, 0
+    try:
+        ways = json.loads(OSM_DATA_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return (), {}, 0
+
+    segs: list[RoadSegment] = []
+    grid: dict[tuple[int, int], list[RoadSegment]] = {}
+    for way in ways:
+        pts = way.get("points") or []
+        name = (way.get("name") or "Mapped One-Way Stretch").strip()
+        hw = way.get("highway") or "road"
+        wid = way.get("id")
+        for idx in range(len(pts) - 1):
+            a_lat, a_lng = float(pts[idx][0]), float(pts[idx][1])
+            b_lat, b_lng = float(pts[idx + 1][0]), float(pts[idx + 1][1])
+            if abs(a_lat - b_lat) < 1e-7 and abs(a_lng - b_lng) < 1e-7:
+                continue
+            seg = RoadSegment(
+                segment_id=f"OSM-{wid}-{idx}",
+                road_name=name,
+                corridor=name,
+                start_lat=a_lat, start_lng=a_lng,
+                end_lat=b_lat, end_lng=b_lng,
+                oneway=True,
+                road_type=f"osm_{hw}",
+                max_snap_m=75.0,
+            )
+            segs.append(seg)
+            cells = {_cell_of(a_lat, a_lng), _cell_of(b_lat, b_lng)}
+            for cell in cells:
+                grid.setdefault(cell, []).append(seg)
+    return tuple(segs), grid, len(ways)
+
+
+OSM_SEGMENTS, OSM_GRID, OSM_WAYS_COUNT = _load_osm_segments()
+
+
 def _to_local_m(lat: float, lng: float, ref_lat: float, ref_lng: float) -> tuple[float, float]:
     """Local tangent-plane offsets (east_m, north_m) around (ref_lat, ref_lng)."""
     cos_lat = max(0.01, math.cos(math.radians(ref_lat)))
@@ -281,17 +325,40 @@ def verify_heading_anomaly(observed_bearing_deg: float | None,
     }
 
 
-def snap_to_road(lat: float, lng: float, *,
-                 accuracy_m: float | None = None,
-                 observed_bearing_deg: float | None = None,
-                 segments: tuple[RoadSegment, ...] = SEGMENTS) -> dict:
-    """Snap coordinates to the closest mapped corridor and verify one-way geometry."""
-    radius_m = uncertainty_radius(accuracy_m)
-    best: tuple[float, RoadSegment, float, float] | None = None
-    for seg in segments:
+def _best_in(lat: float, lng: float, candidates: list[RoadSegment] | tuple[RoadSegment, ...]):
+    best = None
+    for seg in candidates:
         s_lat, s_lng, dist_m = _project_point(lat, lng, seg)
         if best is None or dist_m < best[0]:
             best = (dist_m, seg, s_lat, s_lng)
+    return best
+
+
+def snap_to_road(lat: float, lng: float, *,
+                 accuracy_m: float | None = None,
+                 observed_bearing_deg: float | None = None,
+                 segments: tuple[RoadSegment, ...] | None = None) -> dict:
+    """Snap coordinates to curated corridors first, then Bengaluru OSM one-way grid."""
+    radius_m = uncertainty_radius(accuracy_m)
+    curated = SEGMENTS if segments is None else segments
+    best = _best_in(lat, lng, curated)
+
+    # Check if a curated stretch already matches cleanly; otherwise consult local OSM grid.
+    use_osm = segments is None and OSM_GRID
+    if best is not None:
+        dist_c, seg_c, _, _ = best
+        if dist_c <= seg_c.max_snap_m + radius_m * 0.5:
+            use_osm = False
+
+    if use_osm:
+        cx, cy = _cell_of(lat, lng)
+        nearby: list[RoadSegment] = []
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                nearby.extend(OSM_GRID.get((cx + dx, cy + dy), ()))
+        osm_best = _best_in(lat, lng, nearby)
+        if osm_best is not None and (best is None or osm_best[0] < best[0]):
+            best = osm_best
 
     if best is None:
         return {"matched": False, "reason": "no_topology_segments"}
@@ -335,7 +402,7 @@ def snap_to_road(lat: float, lng: float, *,
 
 
 def topology_summary(rows: list[dict] | None = None) -> dict:
-    """Return all mapped road segments with legal headings and live incident counts."""
+    """Return curated road segments with legal headings and live incident counts."""
     rows = rows or []
     counts: dict[str, int] = {}
     wrong_way_counts: dict[str, int] = {}
@@ -366,13 +433,17 @@ def topology_summary(rows: list[dict] | None = None) -> dict:
     return {
         "count": len(out),
         "oneway_segments": sum(1 for s in out if s["oneway"]),
+        "osm_ways_loaded": OSM_WAYS_COUNT,
+        "osm_subsegments": len(OSM_SEGMENTS),
         "segments": out,
-        "note": "Orthogonal point-to-segment projection over mapped Bengaluru arterial segments. "
-                "Snap confidence is discounted by reported GPS uncertainty.",
+        "note": f"20 curated corridors + {OSM_WAYS_COUNT} OpenStreetMap oneway=yes ways "
+                f"({len(OSM_SEGMENTS)} indexed sub-segments). Snap confidence is discounted by GPS uncertainty.",
     }
 
 
 __all__ = [
+    "OSM_SEGMENTS",
+    "OSM_WAYS_COUNT",
     "RoadSegment",
     "SEGMENTS",
     "angular_delta_deg",
