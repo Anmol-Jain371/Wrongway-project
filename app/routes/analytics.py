@@ -8,10 +8,10 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ..database import db
-from ..services import evidence, road_topology
+from ..services import evidence, live_stream, road_topology
 from ..services.corridor import build_corridors, normalise_label
 from ..services.forecast import build_forecast
 from ..services.hotspot import build_hotspots, haversine_m
@@ -665,4 +665,18 @@ def export_csv(status: str = "all", category: str = "all") -> Response:
         content=buf.getvalue(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="wrongway-export.csv"'},
+    )
+
+
+@router.get("/stream")
+async def live_updates() -> StreamingResponse:
+    """Server-Sent Events feed so connected dashboards update in real time."""
+    return StreamingResponse(
+        live_stream.subscribe(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )

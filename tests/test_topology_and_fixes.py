@@ -1,11 +1,12 @@
 """Tests for road topology, GeoJSON/CSV exports, rate limits, and regression fixes."""
 
+import asyncio
 import csv
 import io
 
 from app.database import db
-from app.services import road_topology, tokens
-from app.services.extract import extract_vehicles
+from app.services import live_stream, road_topology, tokens
+from app.services.extract import extract, extract_vehicles
 from app.services.forecast import build_forecast
 
 
@@ -202,5 +203,65 @@ def test_seed_reset_keeps_evidence_chain_verified(client):
     chain = client.get("/api/evidence/chain").json()
     assert chain["verified"] is True
     assert chain["entries"] == 20
+
+
+def test_electronic_city_hosur_road_and_kengeri_snap():
+    ecity = road_topology.snap_to_road(12.8525, 77.6676, accuracy_m=10.0)
+    assert ecity["matched"] is True
+    assert ecity["segment_id"] == "BLR-ECITY-HOSUR-SB"
+    assert ecity["oneway"] is True
+
+    neeladri = road_topology.snap_to_road(12.8414, 77.6485, accuracy_m=10.0)
+    assert neeladri["matched"] is True
+    assert neeladri["segment_id"] == "BLR-ECITY-NEEL-EB"
+    assert neeladri["oneway"] is False
+
+    kengeri = road_topology.snap_to_road(12.9230, 77.4843, accuracy_m=10.0)
+    assert kengeri["matched"] is True
+    assert kengeri["segment_id"] == "BLR-KENG-EB"
+    assert kengeri["oneway"] is True
+
+
+def test_code_mixed_kanglish_and_hinglish_extraction():
+    ka = extract("Silk Board hatira two bikes wrong side barthide", "kn-IN")
+    assert ka["category"] == "wrong_way"
+    assert "two_wheeler" in ka["vehicles"]
+    assert ka["location_label"] == "Silk Board"
+
+    hi = extract("Marathahalli bridge ke paas activa ulta aa raha", "hi-IN")
+    assert hi["category"] == "wrong_way"
+    assert "two_wheeler" in hi["vehicles"]
+    assert hi["location_label"] == "Marathahalli bridge"
+
+    bus = extract("Bellandur ORR hatira bmtc wrong lane", "en-IN")
+    assert bus["category"] == "wrong_way"
+    assert "bus" in bus["vehicles"]
+    assert bus["location_label"] == "Bellandur ORR"
+
+
+def test_live_stream_broadcasts_updates():
+    async def run_check():
+        agen = live_stream.subscribe(ping_seconds=1.0)
+        first = await agen.__anext__()
+        assert first.startswith(": connected")
+        live_stream.publish("report_created", public_id="WW-LIVE-1")
+        chunk = await agen.__anext__()
+        assert "event: update" in chunk
+        assert "WW-LIVE-1" in chunk
+        await agen.aclose()
+
+    asyncio.run(run_check())
+
+
+def test_pwa_manifest_and_icon_served(client):
+    manifest = client.get("/static/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.json()["short_name"] == "WRONGWAY"
+    assert manifest.json()["display"] == "standalone"
+
+    icon = client.get("/static/img/icon.svg")
+    assert icon.status_code == 200
+    assert "svg" in icon.headers["content-type"]
+
 
 

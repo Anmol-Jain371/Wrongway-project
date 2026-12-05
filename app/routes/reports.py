@@ -11,7 +11,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 
 from ..database import db
 from ..models import ExtractIn, ExtractionOut, ReportIn, WitnessIn
-from ..services import evidence, road_topology, tokens
+from ..services import evidence, live_stream, road_topology, tokens
 from ..services.duplicate import find_corroborating, find_duplicate
 from ..services.extract import extract
 
@@ -138,6 +138,7 @@ def create_report(payload: ReportIn) -> dict:
     record = serialise(row)
     record["evidence"] = {"seq": entry["seq"], "hash": entry["hash"], "at": entry["at"]}
     record["road_match"] = road_match
+    live_stream.publish("report_created", public_id=public_id, category=category, status=status)
     record["duplicate_detail"] = (
         {"public_id": duplicate["row"]["public_id"], "distance_m": duplicate["distance_m"],
          "tolerance_m": duplicate["tolerance_m"], "similarity": duplicate["similarity"],
@@ -246,6 +247,7 @@ def add_witness(
     }
     if entry:
         record["evidence"] = {"seq": entry["seq"], "hash": entry["hash"], "at": entry["at"]}
+        live_stream.publish("witness_added", public_id=public_id, witnesses=record["witnesses"])
     return record
 
 

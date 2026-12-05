@@ -8,7 +8,7 @@ from fastapi import APIRouter, Header, HTTPException
 
 from ..database import db
 from ..models import TelemetryBundleIn, TelemetryIngestIn
-from ..services import edge_telemetry, evidence, tokens
+from ..services import edge_telemetry, evidence, live_stream, tokens
 from ..services.duplicate import find_corroborating, find_duplicate
 from .reports import _insert, _new_public_id, serialise
 
@@ -120,6 +120,7 @@ def _ingest_one(payload: TelemetryIngestIn, device_id: str | None) -> dict:
     record["evidence"] = {"seq": entry["seq"], "hash": entry["hash"], "at": entry["at"]}
     record["road_match"] = road
     record["peer_witnesses_chained"] = len(peer_entries)
+    live_stream.publish("telemetry_triggered", public_id=public_id, category="wrong_way", status=status)
     return {
         "triggered": True,
         "evaluation": evaluation,

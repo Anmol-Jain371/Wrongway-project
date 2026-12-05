@@ -1,0 +1,35 @@
+{
+  "name": "WRONGWAY · Bengaluru Traffic Reporting",
+  "short_name": "WRONGWAY",
+  "description": "Voice-first wrong-way driving reporting and road intelligence.",
+  "start_url": "/report",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f5f1",
+  "theme_color": "#f7f5f1",
+  "icons": [
+    {
+      "src": "/static/img/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Report an incident",
+      "short_name": "Report",
+      "url": "/report"
+    },
+    {
+      "name": "Traffic intelligence",
+      "short_name": "Dashboard",
+      "url": "/dashboard"
+    },
+    {
+      "name": "Hands-free Edge Sensor",
+      "short_name": "Sensor",
+      "url": "/sensor"
+    }
+  ]
+}

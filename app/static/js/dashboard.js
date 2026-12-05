@@ -898,4 +898,15 @@ document.getElementById("hour-lens").addEventListener("input", (event) => {
 load();
 setInterval(() => {
   if (!document.hidden) load();
-}, 10000);
+}, 15000);
+
+if ("EventSource" in window) {
+  let streamTimer = null;
+  const stream = new EventSource("/api/stream");
+  stream.addEventListener("update", () => {
+    clearTimeout(streamTimer);
+    streamTimer = setTimeout(() => {
+      if (!document.hidden) load();
+    }, 150);
+  });
+}

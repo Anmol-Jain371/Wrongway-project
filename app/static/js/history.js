@@ -139,3 +139,17 @@ document.getElementById("btn-toggle-blocks")?.addEventListener("click", (event) 
 
 loadLedger();
 loadHistory();
+
+if ("EventSource" in window) {
+  let streamTimer = null;
+  const stream = new EventSource("/api/stream");
+  stream.addEventListener("update", () => {
+    clearTimeout(streamTimer);
+    streamTimer = setTimeout(() => {
+      if (!document.hidden) {
+        loadLedger();
+        loadHistory();
+      }
+    }, 150);
+  });
+}

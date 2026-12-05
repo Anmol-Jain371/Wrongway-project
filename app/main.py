@@ -6,6 +6,7 @@ Run locally with:
 
 from __future__ import annotations
 
+import asyncio
 import os
 import pathlib
 from contextlib import asynccontextmanager
@@ -18,12 +19,14 @@ from . import __version__
 from .database import db, init_db
 from .routes import analytics, evidence, reports, telemetry
 from .services import evidence as ledger
+from .services import live_stream
 
 STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    live_stream.bind_loop(asyncio.get_running_loop())
     init_db()
     if os.environ.get("VERCEL") or os.environ.get("WRONGWAY_AUTO_SEED") == "1":
         from .seed import seed

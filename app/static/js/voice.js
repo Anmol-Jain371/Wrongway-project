@@ -54,14 +54,17 @@ function withTimeout(promise, ms, message) {
 }
 
 class VoiceRecorder {
-  constructor({ lang, onTranscript, onState, onError, onLevel }) {
+  constructor({ lang, onTranscript, onState, onError, onLevel, onAudio }) {
     this.lang = lang;
     this.onTranscript = onTranscript;
     this.onState = onState;
     this.onError = onError;
     this.onLevel = onLevel || (() => {});
+    this.onAudio = onAudio || (() => {});
     this.recognition = null;
     this.stream = null;
+    this.mediaRecorder = null;
+    this.audioChunks = [];
     this.audioContext = null;
     this.analyser = null;
     this.meterFrame = null;
@@ -115,7 +118,40 @@ class VoiceRecorder {
     );
     this.stream = stream;
     this.startMeter();
+    this.startAudioCapture();
     return stream;
+  }
+
+  startAudioCapture() {
+    if (!this.stream || typeof MediaRecorder === "undefined") return;
+    try {
+      this.audioChunks = [];
+      this.mediaRecorder = new MediaRecorder(this.stream);
+      this.mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) this.audioChunks.push(event.data);
+      };
+      this.mediaRecorder.onstop = () => {
+        if (this.audioChunks.length) {
+          const blob = new Blob(this.audioChunks, { type: this.mediaRecorder.mimeType || "audio/webm" });
+          this.onAudio(URL.createObjectURL(blob));
+        }
+        this.audioChunks = [];
+        this.mediaRecorder = null;
+      };
+      this.mediaRecorder.start();
+    } catch (_) {
+      this.mediaRecorder = null;
+    }
+  }
+
+  stopAudioCapture() {
+    if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+      try {
+        this.mediaRecorder.stop();
+      } catch (_) {
+        /* already stopped */
+      }
+    }
   }
 
   startMeter() {
@@ -161,6 +197,7 @@ class VoiceRecorder {
   }
 
   stopMeter() {
+    this.stopAudioCapture();
     if (this.meterFrame) cancelAnimationFrame(this.meterFrame);
     this.meterFrame = null;
     this.analyser = null;

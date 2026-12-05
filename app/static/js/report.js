@@ -112,6 +112,14 @@ recorder = new VoiceRecorder({
   onLevel: (level) => {
     if (waveEl) waveEl.style.setProperty("--level", level.toFixed(3));
   },
+  onAudio: (objectUrl) => {
+    const wrap = $("audio-draft-wrap");
+    const audio = $("audio-draft");
+    if (!wrap || !audio || !objectUrl) return;
+    if (audio.src && audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
+    audio.src = objectUrl;
+    wrap.hidden = false;
+  },
   onTranscript: (text) => {
     syncTranscript(text);
     if (text.trim()) setMicStatus("Transcribing — speak naturally, then press stop.", true);

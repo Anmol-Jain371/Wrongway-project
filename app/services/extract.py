@@ -30,7 +30,21 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "one way",
             "one-way",
             "opposite direction",
+            "opposite side",
             "against traffic",
+            "against one way",
+            "wrong route",
+            "wrong lane",
+            "wrongway",
+            "reverse driving",
+            "wrong side barthide",
+            "wrong side baruthe",
+            "eduru dikku",
+            "tappu dikku",
+            "ulta aa raha",
+            "ulti disha",
+            "galat disha",
+            "galat side",
             "ಎದುರು ದಿಕ್ಕು",
             "ಎದುರು ದಿಕ್ಕಿನಲ್ಲಿ",
             "ತಪ್ಪು ದಿಕ್ಕು",
@@ -58,6 +72,8 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
         [
             "no parking",
             "wrong side parking",
+            "wrong parking",
+            "footpath parking",
             "parked in the middle",
             "double parked",
             "ಪಾರ್ಕಿಂಗ್",
@@ -119,17 +135,18 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
 
 VEHICLE_KEYWORDS: list[tuple[str, list[str]]] = [
     ("two_wheeler", ["bike", "bikes", "motorcycle", "motorcycles", "scooter", "scooters",
+                     "scooty", "activa", "dio", "pulsar", "bullet", "2 wheeler", "2-wheeler",
                      "two wheeler", "two-wheeler", "two wheelers", "ಬೈಕ್", "ಬೈಕು", "ಸ್ಕೂಟರ್",
                      "गाड़ी", "बाइक", "स्कूटर", "दोपहिया", "मोटरसाइकिल",
                      "பைக்", "இருசக்கர", "ஸ்கூட்டர்", "బైక్", "ద్విచక్ర", "స్కూటర్",
                      "दुचाकी", "बाईक", "स्कूटर"]),
-    ("car", ["car", "cars", "taxi", "jeep", "ಕಾರ್", "ಕಾರು", "कार", "टैक्सी",
+    ("car", ["car", "cars", "taxi", "cab", "jeep", "suv", "sedan", "ಕಾರ್", "ಕಾರು", "कार", "टैक्सी",
              "கார்", "டாக்ஸி", "కారు", "టాక్సీ", "टॅक्सी"]),
     ("auto", ["auto", "autos", "autorickshaw", "rickshaw", "ಆಟೋ", "ಆಟೋ ರಿಕ್ಷಾ", "ऑटो", "रिक्शा",
               "ஆட்டோ", "ఆటో", "ऑटो", "रिक्षा"]),
-    ("bus", ["bus", "buses", "ಬಸ್", "बस", "பஸ்", "బస్సు", "बस"]),
-    ("truck", ["truck", "trucks", "lorry", "lorries", "ಟ್ರಕ್", "ಟ್ರಕ್ಮ್", "ट्रक", "लॉरी",
-               "லாரி", "டிரக்", "లారీ", "ట్రక్"]),
+    ("bus", ["bus", "buses", "bmtc", "ksrtc", "volvo", "minibus", "ಬಸ್", "बस", "பஸ்", "బస్సు", "बस"]),
+    ("truck", ["truck", "trucks", "lorry", "lorries", "tipper", "tanker", "tempo", "canter",
+               "ಟ್ರಕ್", "ಟ್ರಕ್ಮ್", "ट्रक", "लॉरी", "லாரி", "டிரக்", "లారీ", "ట్రక్"]),
 ]
 
 _LOCATION_PATTERNS = [
@@ -143,6 +160,11 @@ _LOCATION_MARKERS = (
     "அருகில்", "பக்கத்தில்", "எதிரில்",
     "దగ్గర", "వద్ద", "ఎదురుగా",
     "जवळ", "समोर", "पुढे",
+)
+
+_ROMAN_MARKERS = re.compile(
+    r"\b(?:hatira|hathira|pakka|mundhe|ke\s+paas|ke\s+pas|ke\s+samne|kitta|daggara|javal)\b",
+    re.I,
 )
 
 # A location phrase usually ends where the next clause starts.
@@ -219,13 +241,19 @@ def extract_location_label(text: str) -> str | None:
         index = text.find(marker)
         if index > 0 and (earliest_index is None or index < earliest_index):
             earliest_index = index
-    if earliest_index is None:
-        return None
+    if earliest_index is not None:
+        words = text[:earliest_index].strip(" ,.-").split()
+        if words:
+            return _clean_phrase(" ".join(words[-6:]))
 
-    words = text[:earliest_index].strip(" ,.-").split()
-    if not words:
-        return None
-    return _clean_phrase(" ".join(words[-6:]))
+    # Romanized Kanglish / Hinglish / Tanglish postpositions ("Silk Board hatira ...").
+    roman_match = _ROMAN_MARKERS.search(text)
+    if roman_match and roman_match.start() > 0:
+        words = text[:roman_match.start()].strip(" ,.-").split()
+        if words:
+            return _clean_phrase(" ".join(words[-6:]))
+
+    return None
 
 
 def extract(text: str, language: str = "en-IN") -> dict:
