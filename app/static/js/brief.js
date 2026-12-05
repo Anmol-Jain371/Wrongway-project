@@ -1,6 +1,8 @@
 /* Printable civic brief: one corridor, every number traced to report IDs. */
 
-const label = new URLSearchParams(location.search).get("label") || "";
+const params = new URLSearchParams(location.search);
+const label = params.get("label") || "";
+const source = params.get("source") || "all";
 const doc = document.getElementById("brief-doc");
 let briefText = "";
 
@@ -11,7 +13,8 @@ async function render() {
     return;
   }
   try {
-    const brief = await api(`/api/analytics/brief?label=${encodeURIComponent(label)}`);
+    const srcQs = source && source !== "all" ? `&source=${encodeURIComponent(source)}` : "";
+    const brief = await api(`/api/analytics/brief?label=${encodeURIComponent(label)}${srcQs}`);
     briefText = brief.text;
 
     doc.innerHTML = `

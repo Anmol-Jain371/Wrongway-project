@@ -722,7 +722,9 @@ document.addEventListener("click", async (event) => {
   const briefButton = event.target.closest(".corridor-brief");
   if (briefButton) {
     // Opens the printable one-corridor document rather than dumping text.
-    const target = `/brief?label=${encodeURIComponent(briefButton.getAttribute("data-label"))}`;
+    const src = document.getElementById("filter-source")?.value || "all";
+    const srcQs = src !== "all" ? `&source=${encodeURIComponent(src)}` : "";
+    const target = `/brief?label=${encodeURIComponent(briefButton.getAttribute("data-label"))}${srcQs}`;
     window.open(target, "_blank", "noopener");
     return;
   }
@@ -821,7 +823,57 @@ function renderMatrix(payload) {
   table.innerHTML = `${header}<tbody>${rows}</tbody>`;
 }
 
+function renderLivePulse(reports) {
+  const bar = document.getElementById("live-pulse");
+  if (!bar) return;
+  if (!reports || !reports.length) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    return;
+  }
+  const latest = [...reports]
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+    .slice(0, 3);
+  bar.hidden = false;
+  bar.innerHTML =
+    `<span class="live-pulse-label">Latest incoming</span>` +
+    latest
+      .map(
+        (r) => `<button class="pulse-item" type="button" data-pulse-lat="${r.lat}" data-pulse-lng="${r.lng}">
+          <span class="mono">${escapeHtml(r.public_id)}</span>
+          <span>${escapeHtml(r.location_label || r.road_name || categoryLabel(r.category))}</span>
+          <small>${escapeHtml(timeAgo(r.created_at))} · ${escapeHtml(inputChannelLabel(r.input_channel))}</small>
+        </button>`
+      )
+      .join("");
+}
+
+document.addEventListener("click", (event) => {
+  const pulseBtn = event.target.closest("[data-pulse-lat]");
+  if (!pulseBtn) return;
+  const lat = Number(pulseBtn.getAttribute("data-pulse-lat"));
+  const lng = Number(pulseBtn.getAttribute("data-pulse-lng"));
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    map.flyTo([lat, lng], 16, { duration: 0.7 });
+  }
+});
+
 let syncModeLabel = "Live · SSE";
+
+async function refreshHealthMeta() {
+  const node = document.getElementById("storage-mode");
+  if (!node) return;
+  try {
+    const h = await fetch("/api/health").then((r) => (r.ok ? r.json() : null));
+    if (h) {
+      const dbLabel = h.storage_backend === "postgres" ? "Postgres · live" : "SQLite · live";
+      node.textContent = h.asr_configured ? `${dbLabel} + ASR` : dbLabel;
+    }
+  } catch (_) {
+    /* leave default */
+  }
+}
+refreshHealthMeta();
 
 async function load() {
   const status = document.getElementById("filter-status").value;
@@ -864,6 +916,7 @@ async function load() {
     renderCorridors(corridors);
     renderClock(clock);
     renderReports({ reports: mapData.reports });
+    renderLivePulse(mapData.reports);
     if (firstFit && mapData.bounds && mapData.reports.length) {
       map.fitBounds(
         [

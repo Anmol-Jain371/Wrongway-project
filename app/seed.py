@@ -27,6 +27,9 @@ def _public_id(created_at: datetime) -> str:
 def seed(reset: bool = False) -> int:
     init_db()
     with db() as conn:
+        if hasattr(conn, "_raw"):
+            # Prevent simultaneous cold-start lambdas from double-seeding Postgres.
+            conn.execute("SELECT pg_advisory_xact_lock(874201)")
         existing = conn.execute("SELECT COUNT(*) AS n FROM reports WHERE is_sample = 1").fetchone()["n"]
         if existing and not reset:
             print(f"{existing} sample reports already present; nothing to do.")

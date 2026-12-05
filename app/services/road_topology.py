@@ -206,6 +206,54 @@ SEGMENTS: tuple[RoadSegment, ...] = (
         end_lat=12.9614, end_lng=77.6416,
         oneway=True, road_type="flyover_oneway",
     ),
+    RoadSegment(
+        segment_id="DEL-CP-CIR",
+        road_name="New Delhi Connaught Place Outer Circle (Clockwise)",
+        corridor="Connaught Place Delhi",
+        start_lat=28.6341, start_lng=77.2167,
+        end_lat=28.6348, end_lng=77.2215,
+        oneway=True, road_type="circle_oneway",
+    ),
+    RoadSegment(
+        segment_id="MUM-MAR-NB",
+        road_name="Mumbai Marine Drive Northbound Corridor",
+        corridor="Marine Drive Mumbai",
+        start_lat=18.9322, start_lng=72.8258,
+        end_lat=18.9405, end_lng=72.8235,
+        oneway=True, road_type="coastal_oneway",
+    ),
+    RoadSegment(
+        segment_id="HYD-HITEC-EB",
+        road_name="Hyderabad HITEC City Cyber Towers Loop",
+        corridor="HITEC City Hyderabad",
+        start_lat=17.4488, start_lng=78.3788,
+        end_lat=17.4508, end_lng=78.3832,
+        oneway=True, road_type="junction_oneway",
+    ),
+    RoadSegment(
+        segment_id="CHE-ANNA-SW",
+        road_name="Chennai Anna Salai One-Way Stretch",
+        corridor="Anna Salai Chennai",
+        start_lat=13.0604, start_lng=80.2584,
+        end_lat=13.0568, end_lng=80.2544,
+        oneway=True, road_type="arterial_oneway",
+    ),
+    RoadSegment(
+        segment_id="PUN-FC-NB",
+        road_name="Pune Fergusson College (FC) Road One-Way",
+        corridor="FC Road Pune",
+        start_lat=18.5182, start_lng=73.8412,
+        end_lat=18.5236, end_lng=73.8414,
+        oneway=True, road_type="arterial_oneway",
+    ),
+    RoadSegment(
+        segment_id="KOL-PARK-EB",
+        road_name="Kolkata Park Street One-Way Eastbound",
+        corridor="Park Street Kolkata",
+        start_lat=22.5535, start_lng=88.3508,
+        end_lat=22.5518, end_lng=88.3558,
+        oneway=True, road_type="arterial_oneway",
+    ),
 )
 
 
@@ -447,7 +495,7 @@ def topology_summary(rows: list[dict] | None = None) -> dict:
         "osm_subsegments": len(OSM_SEGMENTS),
         "segments": out,
         "osm_ways": list(OSM_OVERLAY),
-        "note": f"20 curated corridors + {OSM_WAYS_COUNT} OpenStreetMap oneway=yes ways "
+        "note": f"{len(out)} pan-India curated corridors + {OSM_WAYS_COUNT} OpenStreetMap oneway=yes ways "
                 f"({len(OSM_SEGMENTS)} indexed sub-segments). Snap confidence is discounted by GPS uncertainty.",
     }
 

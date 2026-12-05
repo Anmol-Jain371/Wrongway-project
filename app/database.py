@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS reports (
     status          TEXT NOT NULL DEFAULT 'unverified',
     duplicate_of    TEXT,
     method          TEXT NOT NULL DEFAULT 'rule_based',
+    input_channel   TEXT NOT NULL DEFAULT 'typed',
     is_sample       INTEGER NOT NULL DEFAULT 0,
     witnesses       INTEGER NOT NULL DEFAULT 0,
     observed_bearing_deg REAL
@@ -247,6 +248,7 @@ def init_db() -> None:
             conn.executescript(PG_SCHEMA)
             conn.execute("ALTER TABLE reports ADD COLUMN IF NOT EXISTS witnesses INTEGER NOT NULL DEFAULT 0")
             conn.execute("ALTER TABLE reports ADD COLUMN IF NOT EXISTS observed_bearing_deg DOUBLE PRECISION")
+            conn.execute("ALTER TABLE reports ADD COLUMN IF NOT EXISTS input_channel TEXT NOT NULL DEFAULT 'typed'")
             conn.execute("ALTER TABLE witness_votes ADD COLUMN IF NOT EXISTS device_id TEXT")
             return
         conn.executescript(SCHEMA)
@@ -256,6 +258,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE reports ADD COLUMN witnesses INTEGER NOT NULL DEFAULT 0")
         if "observed_bearing_deg" not in columns:
             conn.execute("ALTER TABLE reports ADD COLUMN observed_bearing_deg REAL")
+        if "input_channel" not in columns:
+            conn.execute("ALTER TABLE reports ADD COLUMN input_channel TEXT NOT NULL DEFAULT 'typed'")
         # device_id was added with server-signed tokens; older votes keep NULL.
         vote_columns = {row["name"] for row in conn.execute("PRAGMA table_info(witness_votes)")}
         if "device_id" not in vote_columns:

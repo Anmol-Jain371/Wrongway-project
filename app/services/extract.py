@@ -227,9 +227,30 @@ def _clean_phrase(phrase: str) -> str | None:
     return phrase[:120] if len(phrase) >= 3 else None
 
 
-# Known Bengaluru hubs/roads matched directly when speakers omit prepositions
-# ("Silk Board flyover wrong way", "Electronic City Phase 1 bike opposite side").
+# Known Indian corridors/cities matched directly when speakers omit prepositions
+# ("Silk Board flyover wrong way", "Connaught Place wrong direction").
 _KNOWN_LANDMARKS: tuple[tuple[str, str], ...] = (
+    ("connaught place", "Connaught Place Delhi"),
+    ("marine drive", "Marine Drive Mumbai"),
+    ("bandra kurla complex", "Bandra Kurla Complex Mumbai"),
+    ("hitec city", "HITEC City Hyderabad"),
+    ("banjara hills", "Banjara Hills Hyderabad"),
+    ("anna salai", "Anna Salai Chennai"),
+    ("t nagar", "T Nagar Chennai"),
+    ("fc road", "FC Road Pune"),
+    ("koregaon park", "Koregaon Park Pune"),
+    ("park street", "Park Street Kolkata"),
+    ("ito junction", "ITO Delhi"),
+    ("western express", "Western Express Highway Mumbai"),
+    ("bandra", "Bandra Mumbai"),
+    ("andheri", "Andheri Mumbai"),
+    ("dadar", "Dadar Mumbai"),
+    ("new delhi", "New Delhi"),
+    ("mumbai", "Mumbai"),
+    ("hyderabad", "Hyderabad"),
+    ("chennai", "Chennai"),
+    ("pune", "Pune"),
+    ("kolkata", "Kolkata"),
     ("electronic city phase 1", "Electronic City Phase 1"),
     ("electronic city phase 2", "Electronic City Phase 2"),
     ("electronic city", "Electronic City"),

@@ -181,10 +181,13 @@ def forecast(
 
 
 @router.get("/brief")
-def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
+def civic_brief(
+    label: str = Query(min_length=2, max_length=120),
+    source: str = Query(default="all", pattern="^(all|citizen|sample)$"),
+) -> dict:
     """A copy-ready civic complaint for one corridor, with every number sourced."""
     with db() as conn:
-        rows, trust = _rows_with_voters(conn)
+        rows, trust = _rows_with_voters(conn, source=source)
 
     key = normalise_label(label)
     members = [row for row in rows if normalise_label(row.get("location_label")) == key]
@@ -395,6 +398,9 @@ def map_view(
             # the server's risk bands cannot disagree.
             "hour": hour_of_iso(row["created_at"]),
             "is_sample": bool(row["is_sample"]),
+            "location_label": row.get("location_label"),
+            "input_channel": row.get("input_channel") or "typed",
+            "method": row.get("method") or "rule_based",
             "vehicles": vehicles,
             "observed_bearing_deg": bearing,
             "road_name": snap.get("road_name") if snap.get("matched") else None,

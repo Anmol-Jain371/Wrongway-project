@@ -20,6 +20,7 @@ Category = Literal[
 ]
 Vehicle = Literal["two_wheeler", "car", "auto", "bus", "truck", "unknown"]
 LocationSource = Literal["gps", "manual_pin", "typed"]
+InputChannel = Literal["web_speech", "server_asr", "typed", "preset", "edge_sensor"]
 
 
 class ReportIn(BaseModel):
@@ -33,6 +34,7 @@ class ReportIn(BaseModel):
     location_source: LocationSource = "gps"
     location_label: str | None = Field(default=None, max_length=120)
     observed_bearing_deg: float | None = Field(default=None, ge=0, le=360)
+    input_channel: InputChannel = "typed"
 
     @field_validator("description")
     @classmethod
@@ -99,3 +101,8 @@ class TelemetryIngestIn(BaseModel):
 class TelemetryBundleIn(BaseModel):
     bundle_id: str = Field(min_length=4, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     events: list[TelemetryIngestIn] = Field(min_length=1, max_length=25)
+
+
+class TamperCheckIn(BaseModel):
+    public_id: str = Field(min_length=4, max_length=48)
+    fake_description: str | None = Field(default=None, max_length=500)

@@ -57,7 +57,7 @@ async function loadHistory() {
         return `
           <tr>
             <td class="mono">${escapeHtml(report.public_id)}${sampleBadge(report.is_sample)}</td>
-            <td>${escapeHtml(formatTime(report.created_at))}<br><small class="hint">${escapeHtml(timeAgo(report.created_at))}</small></td>
+            <td>${escapeHtml(formatTime(report.created_at))}<br><small class="hint">${escapeHtml(timeAgo(report.created_at))} · ${escapeHtml(inputChannelLabel(report.input_channel))}</small></td>
             <td>${escapeHtml(categoryLabel(report.category))}<br><small class="hint">${escapeHtml(vehiclesLabel(report.vehicles))}</small></td>
             <td>${escapeHtml(report.description)}</td>
             <td>
@@ -76,6 +76,7 @@ async function loadHistory() {
             <div class="btn-row witness-actions" style="margin-top: 6px; gap: 6px;">
               <button class="witness-btn" type="button" data-witness="${escapeHtml(report.public_id)}">I saw this too</button>
               <button class="witness-btn" type="button" data-proof="${escapeHtml(report.public_id)}">Verify proof</button>
+              <button class="witness-btn" type="button" data-tamper="${escapeHtml(report.public_id)}">Tamper test</button>
             </div>
             <div class="proof-slot" id="proof-${escapeHtml(report.public_id)}"></div>
             </td>
@@ -89,6 +90,31 @@ async function loadHistory() {
 }
 
 document.addEventListener("click", async (event) => {
+  const tamperBtn = event.target.closest("[data-tamper]");
+  if (tamperBtn) {
+    const publicId = tamperBtn.getAttribute("data-tamper");
+    const slot = document.getElementById(`proof-${publicId}`);
+    tamperBtn.disabled = true;
+    try {
+      const sim = await api("/api/evidence/tamper-check", {
+        method: "POST",
+        body: JSON.stringify({ public_id: publicId }),
+      });
+      if (slot) {
+        slot.className = "proof-strip is-broken";
+        slot.textContent =
+          `DRY-RUN TAMPER TEST (DB unchanged): #${sim.seq} stored ${sim.stored_hash.slice(0, 10)}… ` +
+          `!= mutated ${sim.tampered_hash.slice(0, 10)}… → TAMPERING DETECTED`;
+      }
+      tamperBtn.textContent = "✓ tamper caught";
+    } catch (error) {
+      if (slot) slot.textContent = `Tamper check failed: ${error.message}`;
+    } finally {
+      tamperBtn.disabled = false;
+    }
+    return;
+  }
+
   const proofBtn = event.target.closest("[data-proof]");
   if (proofBtn) {
     const publicId = proofBtn.getAttribute("data-proof");

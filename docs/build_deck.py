@@ -428,7 +428,7 @@ def s06(d: Deck):
     c = d.c
     y = d.page("05 · What is actually built", "Claims we can point at.")
     cards = [
-        ("143", "tests, passing, no network and no browser", "pytest"),
+        ("145", "tests, passing, no network and no browser", "pytest"),
         ("6", "pages served by the API, one design system", "app/static"),
         ("6", "languages the API reads; 3 offered in the UI", "en kn hi ta te mr"),
         ("20", "labelled sample reports, never shown unlabelled", "is_sample = 1"),
@@ -702,7 +702,7 @@ def s12(d: Deck):
     c.setFont(MONO, 9.4)
     c.setFillColor(INK2)
     c.drawString(bx + 22, 344, "docker compose up --build")
-    c.drawString(bx + 22, 328, "py -m pytest -q         # 143 tests")
+    c.drawString(bx + 22, 328, "py -m pytest -q         # 145 tests")
     rule(c, bx + 22, 314, bx + bw - 22, LINE, 0.6)
 
     c.setFont(MONO, 8.2)

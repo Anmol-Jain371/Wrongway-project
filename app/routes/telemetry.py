@@ -82,6 +82,7 @@ def _ingest_one(payload: TelemetryIngestIn, device_id: str | None) -> dict:
             is_sample=1 if payload.is_simulated else 0,
             observed_bearing_deg=bearing,
             method="edge_sensor_fusion",
+            input_channel="edge_sensor",
         )
 
         for prior in corroborated_ids:

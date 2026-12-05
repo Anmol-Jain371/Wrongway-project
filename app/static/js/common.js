@@ -39,6 +39,18 @@ const BAND_LABELS = {
   night: "Night (20–06)",
 };
 
+const INPUT_CHANNEL_LABELS = {
+  web_speech: "Web Speech",
+  server_asr: "Server ASR",
+  preset: "Preset",
+  edge_sensor: "Edge Sensor",
+  typed: "Typed",
+};
+
+function inputChannelLabel(channel) {
+  return INPUT_CHANNEL_LABELS[channel] || "Typed";
+}
+
 const LANG_STORAGE_KEY = "wrongway.lang";
 
 async function api(path, options = {}, _retried = false) {

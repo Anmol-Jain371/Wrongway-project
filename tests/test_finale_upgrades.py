@@ -241,3 +241,98 @@ def test_source_filter_and_nearby_reports(client):
 
     far = client.get("/api/reports/nearby?lat=13.0500&lng=77.5000&radius_m=150").json()
     assert far["count"] == 0
+
+
+def test_pan_india_corridors_and_delhi_telemetry(client):
+    snap_del = road_topology.snap_to_road(28.6344, 77.2188, accuracy_m=10.0, observed_bearing_deg=260.0)
+    assert snap_del["matched"] is True
+    assert snap_del["segment_id"] == "DEL-CP-CIR"
+    assert snap_del["vector"]["opposing_oneway"] is True
+
+    snap_mum = road_topology.snap_to_road(18.9360, 72.8247, accuracy_m=10.0)
+    assert snap_mum["matched"] is True
+    assert snap_mum["segment_id"] == "MUM-MAR-NB"
+
+    ext = client.post(
+        "/api/extract",
+        json={"text": "Marine Drive car coming wrong way fast", "language": "en-IN"},
+    ).json()
+    assert ext["location_label"] == "Marine Drive Mumbai"
+
+    telemetry = client.post(
+        "/api/telemetry/ingest",
+        json={
+            "vehicle_hint": "car",
+            "language": "en-IN",
+            "is_simulated": True,
+            "samples": [
+                {"lat": 28.6342, "lng": 77.2175, "speed_mps": 6.2, "heading_deg": 260, "accuracy_m": 10, "timestamp_ms": 1000},
+                {"lat": 28.6344, "lng": 77.2185, "speed_mps": 6.6, "heading_deg": 261, "accuracy_m": 10, "timestamp_ms": 2000},
+                {"lat": 28.6346, "lng": 77.2195, "speed_mps": 6.7, "heading_deg": 260, "accuracy_m": 10, "timestamp_ms": 3000},
+            ],
+        },
+    ).json()
+    assert telemetry["triggered"] is True
+    assert telemetry["report"]["input_channel"] == "edge_sensor"
+
+
+def test_tamper_dry_run_input_channel_and_brief_source_filter(client):
+    from datetime import datetime, timezone
+    from app.database import db
+    from app.routes.reports import _insert
+
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with db() as conn:
+        _insert(
+            conn,
+            public_id="WW-261205-BRSM",
+            created_at=now_iso,
+            description="Sample bike wrong side at Marine Drive",
+            language="en-IN",
+            category="wrong_way",
+            vehicles=["two_wheeler"],
+            lat=18.9355,
+            lng=72.8248,
+            accuracy_m=10.0,
+            location_source="gps",
+            location_label="Marine Drive Mumbai",
+            status="unverified",
+            duplicate_of=None,
+            is_sample=1,
+        )
+
+    created = client.post(
+        "/api/reports",
+        json={
+            "description": "Auto coming wrong way on Marine Drive northbound",
+            "language": "en-IN",
+            "lat": 18.9362,
+            "lng": 72.8246,
+            "accuracy_m": 10.0,
+            "location_source": "gps",
+            "location_label": "Marine Drive Mumbai",
+            "input_channel": "server_asr",
+        },
+    ).json()
+    assert created["input_channel"] == "server_asr"
+
+    brief_citizen = client.get(
+        "/api/analytics/brief",
+        params={"label": "Marine Drive Mumbai", "source": "citizen"},
+    ).json()
+    assert brief_citizen["count"] == 1
+    assert created["public_id"] in brief_citizen["text"]
+    assert "WW-261205-BRSM" not in brief_citizen["text"]
+
+    tamper = client.post(
+        "/api/evidence/tamper-check",
+        json={"public_id": created["public_id"]},
+    ).json()
+    assert tamper["mutated"] is False
+    assert tamper["verified_match"] is True
+    assert tamper["tamper_detected"] is True
+    assert tamper["stored_hash"] != tamper["tampered_hash"]
+
+    # Confirm DB chain remained untouched and 100% verified after tamper dry-run.
+    chain = client.get("/api/evidence/chain").json()
+    assert chain["verified"] is True

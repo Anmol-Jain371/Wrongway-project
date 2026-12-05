@@ -15,6 +15,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from ..database import db
+from ..models import TamperCheckIn
 from ..services import evidence, tokens
 
 router = APIRouter(prefix="/api", tags=["evidence"])
@@ -77,3 +78,13 @@ def report_proof(public_id: str) -> dict:
         "chain": {"entries": state["entries"], "head": state["head"],
                   "verified": state["verified"], "broken": state["broken"]},
     }
+
+
+@router.post("/evidence/tamper-check")
+def simulate_tamper(payload: TamperCheckIn) -> dict:
+    """Read-only HMAC tamper dry-run proving post-hoc edits break verification without changing DB."""
+    with db() as conn:
+        result = evidence.tamper_dry_run(conn, payload.public_id, payload.fake_description)
+    if result is None:
+        raise HTTPException(status_code=404, detail="no evidence entry for that report")
+    return result

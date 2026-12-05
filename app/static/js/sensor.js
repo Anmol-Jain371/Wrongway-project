@@ -360,13 +360,24 @@ function buildHebbalNoisy() {
   ];
 }
 
+function buildDelhiCpWrongWay() {
+  const base = Date.now();
+  return [
+    { lat: 28.6342, lng: 77.2175, speed_mps: 6.2, heading_deg: 260, accuracy_m: 10, timestamp_ms: base, optical_flow_opposing: true },
+    { lat: 28.6343, lng: 77.2184, speed_mps: 6.6, heading_deg: 261, accuracy_m: 11, timestamp_ms: base + 1000, optical_flow_opposing: true },
+    { lat: 28.6345, lng: 77.2193, speed_mps: 6.9, heading_deg: 259, accuracy_m: 9, timestamp_ms: base + 2000, optical_flow_opposing: true },
+    { lat: 28.6346, lng: 77.2202, speed_mps: 6.7, heading_deg: 260, accuracy_m: 10, timestamp_ms: base + 3000, optical_flow_opposing: true },
+  ];
+}
+
 document.getElementById("btn-live-sensor").addEventListener("click", () => {
   if (state.liveActive) stopLiveSensors();
   else startLiveSensors();
 });
 document.getElementById("btn-camera-flow").addEventListener("click", toggleEdgeCamera);
 document.getElementById("btn-sync-bundle").addEventListener("click", syncBundle);
-document.getElementById("sim-silk-opposing").addEventListener("click", () => runReplay("Silk Board wrong-way", buildSilkBoardWrongWay()));
+document.getElementById("sim-silk-opposing").addEventListener("click", () => runReplay("Bengaluru Silk Board wrong-way", buildSilkBoardWrongWay()));
+document.getElementById("sim-delhi-opposing")?.addEventListener("click", () => runReplay("Delhi Connaught Place wrong-way", buildDelhiCpWrongWay()));
 document.getElementById("sim-marathahalli-legal").addEventListener("click", () => runReplay("Marathahalli legal", buildMarathahalliLegal()));
 document.getElementById("sim-hebbal-noisy").addEventListener("click", () => runReplay("Hebbal noisy GPS", buildHebbalNoisy()));
 

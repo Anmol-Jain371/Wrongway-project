@@ -53,17 +53,18 @@ def _insert(conn, *, public_id: str, created_at: str, description: str, language
             accuracy_m: float | None, location_source: str, location_label: str | None,
             status: str, duplicate_of: str | None, is_sample: int = 0,
             observed_bearing_deg: float | None = None,
-            method: str = "rule_based") -> None:
+            method: str = "rule_based",
+            input_channel: str = "typed") -> None:
     conn.execute(
         """
         INSERT INTO reports (public_id, created_at, description, language, category, vehicles,
                              lat, lng, accuracy_m, location_source, location_label,
-                             status, duplicate_of, method, is_sample, observed_bearing_deg)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             status, duplicate_of, method, input_channel, is_sample, observed_bearing_deg)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (public_id, created_at, description, language, category, json.dumps(vehicles),
          lat, lng, accuracy_m, location_source, location_label, status, duplicate_of,
-         method, is_sample, observed_bearing_deg),
+         method, input_channel, is_sample, observed_bearing_deg),
     )
 
 
@@ -145,7 +146,8 @@ def create_report(payload: ReportIn) -> dict:
                 lat=payload.lat, lng=payload.lng, accuracy_m=payload.accuracy_m,
                 location_source=payload.location_source, location_label=location_label,
                 status=status, duplicate_of=duplicate_of,
-                observed_bearing_deg=payload.observed_bearing_deg)
+                observed_bearing_deg=payload.observed_bearing_deg,
+                input_channel=payload.input_channel)
 
         # An independent second report confirms the first one too.
         for prior in corroborated_ids:

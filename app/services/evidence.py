@@ -175,6 +175,8 @@ def ensure_chain(conn) -> int:
     Called once at startup. Ordered by time so the backfilled chain is the
     order in which the reports were made, not the order they were migrated.
     """
+    if hasattr(conn, "_raw"):
+        conn.execute("SELECT pg_advisory_xact_lock(874202)")
     written = 0
     known = {(row["kind"], row["ref"]) for row in
              conn.execute("SELECT kind, ref FROM evidence").fetchall()}
@@ -195,4 +197,36 @@ def ensure_chain(conn) -> int:
     return written
 
 
-__all__ = ["append", "verify", "ensure_chain", "report_payload", "witness_payload", "head", "GENESIS"]
+def tamper_dry_run(conn, public_id: str, fake_description: str | None = None) -> dict | None:
+    """In-memory-only simulation proving HMAC catches description edits without touching DB."""
+    entry = conn.execute(
+        "SELECT * FROM evidence WHERE kind = 'report' AND ref = ?", (public_id,)
+    ).fetchone()
+    row = conn.execute("SELECT * FROM reports WHERE public_id = ?", (public_id,)).fetchone()
+    if entry is None or row is None:
+        return None
+    clean = report_payload(row)
+    verified_digest = _digest("report", public_id, entry["prev_hash"], clean)
+    mutated = dict(clean)
+    mutated["description"] = (
+        fake_description.strip()
+        if fake_description and fake_description.strip()
+        else f"{clean['description']} [tampered]"
+    )
+    tampered_digest = _digest("report", public_id, entry["prev_hash"], mutated)
+    return {
+        "public_id": public_id,
+        "seq": entry["seq"],
+        "stored_hash": entry["hash"],
+        "verified_match": hmac.compare_digest(verified_digest, entry["hash"]),
+        "tampered_hash": tampered_digest,
+        "tamper_detected": not hmac.compare_digest(tampered_digest, entry["hash"]),
+        "mutated": False,
+        "note": "Simulated in memory only — the database row and ledger remain completely unmodified.",
+    }
+
+
+__all__ = [
+    "append", "verify", "ensure_chain", "tamper_dry_run",
+    "report_payload", "witness_payload", "head", "GENESIS",
+]

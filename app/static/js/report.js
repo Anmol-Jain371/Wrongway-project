@@ -21,6 +21,7 @@ const state = {
   roadMatch: null,
   vectorLayer: null,
   recording: false,
+  inputChannel: "typed",
   map: null,
   marker: null,
 };
@@ -82,6 +83,7 @@ function syncTranscript(value) {
 syncTranscript("");
 
 $("transcript").addEventListener("input", (event) => {
+  if (!state.recording) state.inputChannel = "typed";
   syncTranscript(event.target.value);
 });
 
@@ -114,12 +116,21 @@ async function tryServerTranscribe(blob) {
   try {
     setMicStatus("Checking server audio transcription…", false);
     const form = new FormData();
-    form.append("file", blob, "voice.webm");
+    const mime = (blob.type || "").toLowerCase();
+    const ext = mime.includes("mp4") || mime.includes("m4a")
+      ? "m4a"
+      : mime.includes("ogg")
+      ? "ogg"
+      : mime.includes("wav")
+      ? "wav"
+      : "webm";
+    form.append("file", blob, `voice.${ext}`);
     form.append("language", state.lang || "en-IN");
     const res = await fetch("/api/transcribe", { method: "POST", body: form });
     if (!res.ok) return;
     const data = await res.json();
     if (data.supported && data.text) {
+      state.inputChannel = "server_asr";
       syncTranscript(data.text);
       setMicStatus("Transcribed via server ASR. Review and edit below.", false);
     } else if (!state.description.trim()) {
@@ -150,6 +161,7 @@ recorder = new VoiceRecorder({
     }
   },
   onTranscript: (text) => {
+    if (text.trim()) state.inputChannel = "web_speech";
     syncTranscript(text);
     if (text.trim()) setMicStatus("Transcribing — speak naturally, then press stop.", true);
   },
@@ -220,6 +232,7 @@ document.querySelectorAll(".preset-chip").forEach((chip) => {
       rememberLanguage(lang);
       if (recorder) recorder.setLanguage(lang);
     }
+    state.inputChannel = "preset";
     syncTranscript(text);
     $("error-1").textContent = "";
     setMicStatus("Preset phrase loaded. Review or edit before continuing.", false);
@@ -702,6 +715,7 @@ $("btn-submit").addEventListener("click", async () => {
     lng: state.lng,
     accuracy_m: state.accuracy,
     location_source: state.source,
+    input_channel: state.inputChannel || "typed",
   };
   if (state.locationLabel || state.locationTouched) {
     payload.location_label = state.locationLabel || null;

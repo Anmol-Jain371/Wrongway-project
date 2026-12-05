@@ -199,7 +199,7 @@ in and a longer menu in a moving vehicle is not a kindness.
 python -m pytest
 ```
 
-143 tests, no network and no browser required. They cover the create/read round trip and ID format,
+145 tests, no network and no browser required. They cover the create/read round trip and ID format,
 validation (blank text, bad coordinates, unknown language), duplicate rules across distance,
 category, time, similarity and GPS accuracy, corroboration (same-category requirement,
 text-independence, confidence ordering), witness voting including one vote per device, the device
@@ -208,9 +208,10 @@ token round trip and its forged-token 401, the twelve-an-hour device limit, the 
 the per-report proof endpoint, hotspot stability across the parameter grid, haversine and DBSCAN
 sanity, corridor normalisation and ranking, trust-weighted witnesses, forecast confidence and rank
 order, the civic brief quoting real report IDs, the IST reporting-zone hour bands, extraction of
-category, vehicles and place phrases (including direct Bengaluru landmark fallback) in all six
-languages, 280 OpenStreetMap one-way polylines + overlay, Postgres `DATABASE_URL` SQL compatibility,
-optional `/api/transcribe`, `/api/analytics/qr.svg`, `/api/reports/nearby`, and `citizen`/`sample`
+category, vehicles and place phrases (including pan-India hub/landmark fallback) in all six
+languages, pan-India arterials + 280 OpenStreetMap one-way polylines, Postgres `DATABASE_URL` SQL
+compatibility, optional `/api/transcribe`, `/api/analytics/qr.svg`, `/api/reports/nearby`,
+`input_channel` attribution, read-only `/api/evidence/tamper-check`, and `citizen`/`sample`
 source filtering.
 
 ---
