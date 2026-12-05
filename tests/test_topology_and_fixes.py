@@ -60,10 +60,15 @@ def test_explicit_cleared_location_label_is_respected(client, report_payload):
     assert extracted.json()["location_label"] == "main junction"
 
 
-def test_device_minting_is_rate_limited(client):
-    statuses = [client.post("/api/devices").status_code for _ in range(tokens.ISSUE_LIMIT + 1)]
-    assert statuses[:-1] == [201] * tokens.ISSUE_LIMIT
+def test_device_minting_is_rate_limited(client, monkeypatch):
+    monkeypatch.setattr(tokens, "ISSUE_LIMIT", 5)
+    statuses = [client.post("/api/devices").status_code for _ in range(6)]
+    assert statuses[:-1] == [201] * 5
     assert statuses[-1] == 429
+
+    # Different X-Forwarded-For IP has its own independent bucket.
+    other_ip = client.post("/api/devices", headers={"X-Forwarded-For": "203.0.113.9"})
+    assert other_ip.status_code == 201
 
 
 def test_snap_to_road_matches_silk_board_and_discounts_imprecise_gps():

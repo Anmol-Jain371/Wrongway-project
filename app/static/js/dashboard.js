@@ -902,7 +902,15 @@ setInterval(() => {
 
 if ("EventSource" in window) {
   let streamTimer = null;
-  const stream = new EventSource("/api/stream");
+  const stream = new EventSource("/api/analytics/stream");
+  stream.addEventListener("mode", (event) => {
+    try {
+      const info = JSON.parse(event.data || "{}");
+      if (info.mode === "serverless") stream.close();
+    } catch (_) {
+      stream.close();
+    }
+  });
   stream.addEventListener("update", () => {
     clearTimeout(streamTimer);
     streamTimer = setTimeout(() => {

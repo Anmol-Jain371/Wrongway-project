@@ -34,7 +34,7 @@ KEY_NAME = "device.key"
 PREFIX = "w1"
 WITNESS_WINDOW = timedelta(hours=1)
 WITNESS_LIMIT = 12
-ISSUE_LIMIT = 30
+ISSUE_LIMIT = 200
 
 
 def key_path() -> pathlib.Path:

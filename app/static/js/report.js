@@ -15,6 +15,7 @@ const state = {
   source: "gps",
   locationLabel: "",
   locationTouched: false,
+  locationAuto: false,
   bearing: null,
   gpsHeading: null,
   roadMatch: null,
@@ -165,6 +166,8 @@ $("mic-btn").addEventListener("click", () => {
     return;
   }
   if (state.description.trim()) syncTranscript("");
+  const wrap = $("audio-draft-wrap");
+  if (wrap) wrap.hidden = true;
   $("error-1").textContent = "";
   recorder.start();
 });
@@ -243,6 +246,7 @@ function checkedVehicles() {
 $("location-label").addEventListener("input", (event) => {
   state.locationLabel = event.target.value;
   state.locationTouched = true;
+  state.locationAuto = false;
 });
 
 async function suggestReading(force) {
@@ -258,8 +262,9 @@ async function suggestReading(force) {
       categorySelect.value = reading.category;
     }
     if (force || !state.vehiclesTouched) setVehicles(reading.vehicles);
-    if (reading.location_label && (!state.locationLabel || force)) {
+    if (reading.location_label && (!state.locationLabel || state.locationAuto || force)) {
       state.locationLabel = reading.location_label;
+      state.locationAuto = false;
       $("location-label").value = reading.location_label;
     }
     $("read-note").textContent =
@@ -307,11 +312,17 @@ async function checkRoadTopology(lat, lng, accuracy) {
       note.textContent =
         `Road match: ${snap.road_name} · ${flow} (${snap.snap_distance_m} m offset, ` +
         `${Math.round(snap.snap_confidence * 100)}% snap confidence).`;
-      if (!state.locationTouched && !state.locationLabel && snap.corridor) {
+      if (!state.locationTouched && (!state.locationLabel || state.locationAuto) && snap.corridor) {
         state.locationLabel = snap.corridor;
+        state.locationAuto = true;
         $("location-label").value = snap.corridor;
       }
     } else {
+      if (state.locationAuto && !state.locationTouched) {
+        state.locationLabel = "";
+        state.locationAuto = false;
+        $("location-label").value = "";
+      }
       note.textContent = snap.nearest_road
         ? `Outside mapped one-way corridors (nearest: ${snap.nearest_road}, ${snap.distance_m} m away).`
         : "";

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query
@@ -671,6 +672,14 @@ def export_csv(status: str = "all", category: str = "all") -> Response:
 @router.get("/stream")
 async def live_updates() -> StreamingResponse:
     """Server-Sent Events feed so connected dashboards update in real time."""
+    if os.environ.get("VERCEL"):
+        async def serverless_notice():
+            yield 'event: mode\ndata: {"mode":"serverless"}\n\n'
+        return StreamingResponse(
+            serverless_notice(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
     return StreamingResponse(
         live_stream.subscribe(),
         media_type="text/event-stream",

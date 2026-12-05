@@ -23,7 +23,8 @@ router = APIRouter(prefix="/api", tags=["evidence"])
 @router.post("/devices", status_code=201)
 def issue_device(request: Request) -> dict:
     """Mint a device identity. The client stores the token, never a secret."""
-    client_ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    client_ip = forwarded or (request.client.host if request.client else "unknown")
     with db() as conn:
         attempts = tokens.note_issue(conn, client_ip)
         if attempts > tokens.ISSUE_LIMIT:
