@@ -213,21 +213,30 @@ def _cell_of(lat: float, lng: float) -> tuple[int, int]:
     return (int(math.floor(lat / GRID_STEP_DEG)), int(math.floor(lng / GRID_STEP_DEG)))
 
 
-def _load_osm_segments() -> tuple[tuple[RoadSegment, ...], dict[tuple[int, int], list[RoadSegment]], int]:
+def _load_osm_segments() -> tuple[tuple[RoadSegment, ...], dict[tuple[int, int], list[RoadSegment]], tuple[dict, ...]]:
     if not OSM_DATA_PATH.exists():
-        return (), {}, 0
+        return (), {}, ()
     try:
         ways = json.loads(OSM_DATA_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return (), {}, 0
+        return (), {}, ()
 
     segs: list[RoadSegment] = []
     grid: dict[tuple[int, int], list[RoadSegment]] = {}
+    overlay: list[dict] = []
     for way in ways:
         pts = way.get("points") or []
         name = (way.get("name") or "Mapped One-Way Stretch").strip()
         hw = way.get("highway") or "road"
         wid = way.get("id")
+        if len(pts) >= 2:
+            overlay.append({
+                "id": wid,
+                "name": name,
+                "highway": hw,
+                "zone": way.get("zone") or "",
+                "points": [[round(float(p[0]), 5), round(float(p[1]), 5)] for p in pts],
+            })
         for idx in range(len(pts) - 1):
             a_lat, a_lng = float(pts[idx][0]), float(pts[idx][1])
             b_lat, b_lng = float(pts[idx + 1][0]), float(pts[idx + 1][1])
@@ -247,10 +256,11 @@ def _load_osm_segments() -> tuple[tuple[RoadSegment, ...], dict[tuple[int, int],
             cells = {_cell_of(a_lat, a_lng), _cell_of(b_lat, b_lng)}
             for cell in cells:
                 grid.setdefault(cell, []).append(seg)
-    return tuple(segs), grid, len(ways)
+    return tuple(segs), grid, tuple(overlay)
 
 
-OSM_SEGMENTS, OSM_GRID, OSM_WAYS_COUNT = _load_osm_segments()
+OSM_SEGMENTS, OSM_GRID, OSM_OVERLAY = _load_osm_segments()
+OSM_WAYS_COUNT = len(OSM_OVERLAY)
 
 
 def _to_local_m(lat: float, lng: float, ref_lat: float, ref_lng: float) -> tuple[float, float]:
@@ -436,6 +446,7 @@ def topology_summary(rows: list[dict] | None = None) -> dict:
         "osm_ways_loaded": OSM_WAYS_COUNT,
         "osm_subsegments": len(OSM_SEGMENTS),
         "segments": out,
+        "osm_ways": list(OSM_OVERLAY),
         "note": f"20 curated corridors + {OSM_WAYS_COUNT} OpenStreetMap oneway=yes ways "
                 f"({len(OSM_SEGMENTS)} indexed sub-segments). Snap confidence is discounted by GPS uncertainty.",
     }

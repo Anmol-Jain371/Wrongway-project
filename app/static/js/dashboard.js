@@ -249,7 +249,8 @@ function renderHotspots(payload) {
     item.innerHTML = `
       <span>
         <span class="dot dot-${escapeHtml(top[0])}"></span>
-        <strong>${spot.count} reports</strong> · ${escapeHtml(categoryLabel(top[0]))}
+        <strong>${spot.location_label ? escapeHtml(spot.location_label) : `${spot.count} reports`}</strong>
+        · ${spot.location_label ? `${spot.count} reports · ` : ""}${escapeHtml(categoryLabel(top[0]))}
         ${stabilityFlag(spot)}
         <small>${escapeHtml(BAND_LABELS[spot.peak_band] || spot.peak_band)} · last ${escapeHtml(timeAgo(spot.last_seen))}</small>
         <button class="witness-btn" type="button" data-witness="${escapeHtml(spot.latest_report_id)}">
@@ -393,6 +394,22 @@ function renderTopologyOnMap(payload) {
   topologyLayer.clearLayers();
   if (!payload || !payload.segments) return;
 
+  if (Array.isArray(payload.osm_ways)) {
+    payload.osm_ways.forEach((way) => {
+      if (!way.points || way.points.length < 2) return;
+      L.polyline(way.points, {
+        color: "#0b7285",
+        weight: 2,
+        opacity: 0.45,
+      })
+        .addTo(topologyLayer)
+        .bindPopup(
+          `<strong>${escapeHtml(way.name || "Mapped one-way")}</strong><br>` +
+            `OSM oneway=yes · ${escapeHtml(way.highway || "road")}`
+        );
+    });
+  }
+
   payload.segments.forEach((seg) => {
     const color = seg.oneway ? (seg.wrong_way_count > 0 ? "#df5a1f" : "#0b7285") : "#6d7378";
     const line = L.polyline([seg.start, seg.end], {
@@ -428,9 +445,9 @@ async function toggleTopology() {
   const button = document.getElementById("btn-topology");
   const on = !map.hasLayer(topologyLayer);
   if (on) {
-    if (!topologyData) {
-      topologyData = await api("/api/analytics/topology");
-    }
+    const source = document.getElementById("filter-source")?.value || "all";
+    const url = source !== "all" ? `/api/analytics/topology?source=${encodeURIComponent(source)}` : "/api/analytics/topology";
+    topologyData = await api(url);
     renderTopologyOnMap(topologyData);
     map.addLayer(topologyLayer);
   } else {
@@ -804,15 +821,23 @@ function renderMatrix(payload) {
   table.innerHTML = `${header}<tbody>${rows}</tbody>`;
 }
 
+let syncModeLabel = "Live · SSE";
+
 async function load() {
   const status = document.getElementById("filter-status").value;
   const category = document.getElementById("filter-category").value;
+  const sourceEl = document.getElementById("filter-source");
+  const source = sourceEl ? sourceEl.value : "all";
   const note = document.getElementById("load-note");
   try {
     const mapQuery = new URLSearchParams();
     if (status !== "all") mapQuery.set("status", status);
     if (category !== "all") mapQuery.set("category", category);
+    if (source !== "all") mapQuery.set("source", source);
     const qs = mapQuery.toString();
+    const srcQs = source !== "all" ? `source=${encodeURIComponent(source)}` : "";
+    const withSrc = (url) => (srcQs ? `${url}${url.includes("?") ? "&" : "?"}${srcQs}` : url);
+
     const exportGeo = document.getElementById("btn-export-geojson");
     const exportCsv = document.getElementById("btn-export-csv");
     if (exportGeo) exportGeo.href = `/api/analytics/export.geojson${qs ? `?${qs}` : ""}`;
@@ -820,15 +845,15 @@ async function load() {
 
     const [summary, mapData, byHour, corridors, clock, forecast, trends, patrol, matrix] =
       await Promise.all([
-        api("/api/analytics/summary"),
+        api(withSrc("/api/analytics/summary")),
         api(`/api/analytics/map?${qs}`),
-        api("/api/analytics/by-hour"),
-        api("/api/analytics/corridors"),
-        api("/api/analytics/clock"),
-        api("/api/analytics/forecast"),
-        api("/api/analytics/trends"),
-        api("/api/analytics/patrol-route"),
-        api("/api/analytics/matrix"),
+        api(withSrc("/api/analytics/by-hour")),
+        api(withSrc("/api/analytics/corridors")),
+        api(withSrc("/api/analytics/clock")),
+        api(withSrc("/api/analytics/forecast")),
+        api(withSrc("/api/analytics/trends")),
+        api(withSrc("/api/analytics/patrol-route")),
+        api(withSrc("/api/analytics/matrix")),
       ]);
 
     renderStats(summary);
@@ -856,14 +881,15 @@ async function load() {
     patrolData = patrol;
     if (map.hasLayer(patrolLayer)) renderPatrolOnMap(patrol);
     if (map.hasLayer(topologyLayer)) {
-      topologyData = await api("/api/analytics/topology");
+      topologyData = await api(withSrc("/api/analytics/topology"));
       renderTopologyOnMap(topologyData);
     }
-    note.textContent = new Date().toLocaleTimeString("en-IN", {
+    const stamp = new Date().toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
     });
+    note.textContent = `${stamp} · ${syncModeLabel}`;
     note.className = "hint";
   } catch (error) {
     note.textContent = `Could not load analytics: ${error.message}`;
@@ -873,6 +899,10 @@ async function load() {
 
 document.getElementById("filter-status").addEventListener("change", load);
 document.getElementById("filter-category").addEventListener("change", load);
+document.getElementById("filter-source")?.addEventListener("change", () => {
+  topologyData = null;
+  load();
+});
 document.getElementById("btn-refresh").addEventListener("click", load);
 
 const qrModal = document.getElementById("qr-modal");
@@ -931,7 +961,7 @@ document.getElementById("hour-lens").addEventListener("input", (event) => {
 });
 
 load();
-setInterval(() => {
+let pollTimer = setInterval(() => {
   if (!document.hidden) load();
 }, 15000);
 
@@ -941,7 +971,14 @@ if ("EventSource" in window) {
   stream.addEventListener("mode", (event) => {
     try {
       const info = JSON.parse(event.data || "{}");
-      if (info.mode === "serverless") stream.close();
+      if (info.mode === "serverless") {
+        stream.close();
+        syncModeLabel = "Live · 5s sync";
+        clearInterval(pollTimer);
+        pollTimer = setInterval(() => {
+          if (!document.hidden) load();
+        }, 4500);
+      }
     } catch (_) {
       stream.close();
     }

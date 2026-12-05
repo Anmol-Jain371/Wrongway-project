@@ -45,6 +45,11 @@ def _resolve_provider() -> tuple[str, str, str, str] | None:
     return None
 
 
+def asr_configured() -> bool:
+    """True when a remote Whisper/ASR endpoint or API key is configured."""
+    return _resolve_provider() is not None
+
+
 def _short_lang(language: str) -> str:
     code = (language or "en-IN").split("-", 1)[0].strip().lower()
     return code if len(code) == 2 and code.isalpha() else "en"

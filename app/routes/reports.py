@@ -12,8 +12,10 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, Query, UploadF
 from ..database import db
 from ..models import ExtractIn, ExtractionOut, ReportIn, WitnessIn
 from ..services import evidence, live_stream, road_topology, tokens, transcribe
-from ..services.duplicate import find_corroborating, find_duplicate
+from ..services.duplicate import candidate_rows, find_corroborating, find_duplicate
 from ..services.extract import extract
+from ..services.hotspot import haversine_m
+from ..services.timeutil import parse_iso
 
 router = APIRouter(prefix="/api", tags=["reports"])
 
@@ -177,7 +179,8 @@ def create_report(payload: ReportIn) -> dict:
 @router.get("/reports")
 def list_reports(limit: int = Query(default=50, ge=1, le=500),
                  status: str | None = Query(default=None),
-                 category: str | None = Query(default=None)) -> dict:
+                 category: str | None = Query(default=None),
+                 source: str | None = Query(default=None)) -> dict:
     clauses, params = [], []
     if status and status != "all":
         clauses.append("status = ?")
@@ -185,6 +188,10 @@ def list_reports(limit: int = Query(default=50, ge=1, le=500),
     if category and category != "all":
         clauses.append("category = ?")
         params.append(category)
+    if source == "citizen":
+        clauses.append("is_sample = 0")
+    elif source == "sample":
+        clauses.append("is_sample = 1")
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     params.append(limit)
     with db() as conn:
@@ -192,6 +199,47 @@ def list_reports(limit: int = Query(default=50, ge=1, le=500),
             f"SELECT * FROM reports {where} ORDER BY created_at DESC, id DESC LIMIT ?", params
         ).fetchall()
     return {"count": len(rows), "reports": [serialise(row) for row in rows]}
+
+
+@router.get("/reports/nearby")
+def nearby_reports(
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    radius_m: float = Query(default=150.0, ge=25.0, le=1000.0),
+    hours: float = Query(default=3.0, ge=0.25, le=24.0),
+    limit: int = Query(default=3, ge=1, le=10),
+) -> dict:
+    """Return active recent reports near (lat, lng) so a second witness can confirm directly."""
+    now = datetime.now(timezone.utc)
+    max_age_s = hours * 3600.0
+    matches: list[tuple[float, dict]] = []
+    with db() as conn:
+        for row in candidate_rows(conn, lat, lng, radius_m):
+            try:
+                age_s = abs((now - parse_iso(row["created_at"])).total_seconds())
+            except ValueError:
+                continue
+            if age_s > max_age_s:
+                continue
+            dist = haversine_m(lat, lng, row["lat"], row["lng"])
+            if dist <= radius_m:
+                matches.append((
+                    dist,
+                    {
+                        "public_id": row["public_id"],
+                        "category": row["category"],
+                        "status": row["status"],
+                        "description": row["description"],
+                        "location_label": row["location_label"],
+                        "distance_m": round(dist, 1),
+                        "witnesses": int(row["witnesses"] or 0),
+                        "created_at": row["created_at"],
+                        "is_sample": bool(row["is_sample"]),
+                    },
+                ))
+    matches.sort(key=lambda pair: (pair[0], -pair[1]["witnesses"]))
+    nearby = [item for _, item in matches[:limit]]
+    return {"count": len(nearby), "nearby": nearby}
 
 
 @router.post("/reports/{public_id}/witness")

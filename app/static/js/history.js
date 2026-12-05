@@ -29,6 +29,8 @@ async function loadLedger() {
 async function loadHistory() {
   const status = document.getElementById("filter-status").value;
   const category = document.getElementById("filter-category").value;
+  const sourceEl = document.getElementById("filter-source");
+  const source = sourceEl ? sourceEl.value : "all";
   const body = document.getElementById("history-body");
   const countNode = document.getElementById("history-count");
   const note = document.getElementById("history-note");
@@ -36,6 +38,7 @@ async function loadHistory() {
   const query = new URLSearchParams({ limit: "200" });
   if (status !== "all") query.set("status", status);
   if (category !== "all") query.set("category", category);
+  if (source !== "all") query.set("source", source);
 
   try {
     const payload = await api(`/api/reports?${query.toString()}`);
@@ -129,6 +132,7 @@ document.addEventListener("click", async (event) => {
 
 document.getElementById("filter-status").addEventListener("change", loadHistory);
 document.getElementById("filter-category").addEventListener("change", loadHistory);
+document.getElementById("filter-source")?.addEventListener("change", loadHistory);
 document.getElementById("btn-verify-chain")?.addEventListener("click", loadLedger);
 document.getElementById("btn-toggle-blocks")?.addEventListener("click", (event) => {
   const blocks = document.getElementById("ledger-blocks");
@@ -140,13 +144,24 @@ document.getElementById("btn-toggle-blocks")?.addEventListener("click", (event) 
 loadLedger();
 loadHistory();
 
+let historyPoll = null;
 if ("EventSource" in window) {
   let streamTimer = null;
   const stream = new EventSource("/api/analytics/stream");
   stream.addEventListener("mode", (event) => {
     try {
       const info = JSON.parse(event.data || "{}");
-      if (info.mode === "serverless") stream.close();
+      if (info.mode === "serverless") {
+        stream.close();
+        if (!historyPoll) {
+          historyPoll = setInterval(() => {
+            if (!document.hidden) {
+              loadLedger();
+              loadHistory();
+            }
+          }, 4500);
+        }
+      }
     } catch (_) {
       stream.close();
     }

@@ -148,3 +148,96 @@ def test_qr_svg_and_hotspot_label_enrichment(client):
     hotspots = client.get("/api/analytics/hotspots").json()
     assert hotspots["count"] == 1
     assert hotspots["hotspots"][0]["location_label"] == "Neeladri Plaza E-City"
+
+
+def test_health_readiness_osm_overlay_and_qr_host_guard(client):
+    health = client.get("/api/health").json()
+    assert health["status"] == "ok"
+    assert health["storage_backend"] == "sqlite"
+    assert health["asr_configured"] is False
+    assert health["persistent_signing_keys"] is True
+    assert health["osm_ways_loaded"] == 280
+
+    topo = client.get("/api/analytics/topology").json()
+    assert len(topo["osm_ways"]) == 280
+    assert len(topo["osm_ways"][0]["points"]) >= 2
+
+    # External host must never be encoded cleanly into QR
+    import segno
+    qr_res = client.get("/api/analytics/qr.svg?url=https://evil.example/phish")
+    assert qr_res.status_code == 200
+    expected_svg = segno.make("http://testserver/report", error="m").svg_inline()
+    assert "svg" in qr_res.text and "evil.example" not in qr_res.text and expected_svg is not None
+
+
+def test_direct_landmark_extraction_without_preposition(client):
+    r1 = client.post(
+        "/api/extract",
+        json={"text": "Silk Board flyover wrong side bike riding fast", "language": "en-IN"},
+    ).json()
+    assert r1["category"] == "wrong_way"
+    assert r1["location_label"] == "Silk Board flyover"
+
+    r2 = client.post(
+        "/api/extract",
+        json={"text": "Electronic City Phase 1 auto wrong direction", "language": "en-IN"},
+    ).json()
+    assert r2["category"] == "wrong_way"
+    assert r2["location_label"] == "Electronic City Phase 1"
+
+
+def test_source_filter_and_nearby_reports(client):
+    from datetime import datetime, timezone
+    from app.database import db
+    from app.routes.reports import _insert
+
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with db() as conn:
+        _insert(
+            conn,
+            public_id="WW-261205-SMPL",
+            created_at=now_iso,
+            description="Sample wrong way bike near Silk Board",
+            language="en-IN",
+            category="wrong_way",
+            vehicles=["two_wheeler"],
+            lat=12.9175,
+            lng=77.6231,
+            accuracy_m=10.0,
+            location_source="gps",
+            location_label="Silk Board",
+            status="unverified",
+            duplicate_of=None,
+            is_sample=1,
+        )
+
+    live = client.post(
+        "/api/reports",
+        json={
+            "description": "Auto driving wrong way near Silk Board flyover ramp",
+            "language": "en-IN",
+            "lat": 12.9173,
+            "lng": 77.6230,
+            "accuracy_m": 10.0,
+            "location_source": "gps",
+        },
+    ).json()
+
+    citizen_only = client.get("/api/reports?source=citizen").json()
+    assert citizen_only["count"] == 1
+    assert citizen_only["reports"][0]["public_id"] == live["public_id"]
+
+    sample_only = client.get("/api/reports?source=sample").json()
+    assert sample_only["count"] == 1
+    assert sample_only["reports"][0]["public_id"] == "WW-261205-SMPL"
+
+    summary_citizen = client.get("/api/analytics/summary?source=citizen").json()
+    assert summary_citizen["total"] == 1
+    assert summary_citizen["sample_total"] == 0
+
+    nearby = client.get("/api/reports/nearby?lat=12.9173&lng=77.6230&radius_m=150").json()
+    assert nearby["count"] >= 1
+    assert any(item["public_id"] == live["public_id"] for item in nearby["nearby"])
+
+    far = client.get("/api/reports/nearby?lat=13.0500&lng=77.5000&radius_m=150").json()
+    assert far["count"] == 0

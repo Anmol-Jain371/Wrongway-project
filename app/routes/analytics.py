@@ -7,6 +7,7 @@ import io
 import json
 import os
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 import segno
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -26,8 +27,17 @@ EPS_METRES = 150.0
 MIN_SAMPLES = 2
 
 
-def _all_rows(conn) -> list[dict]:
-    return [dict(row) for row in conn.execute("SELECT * FROM reports ORDER BY created_at").fetchall()]
+def _filter_source(rows: list[dict], source: str) -> list[dict]:
+    if source == "citizen":
+        return [row for row in rows if not row.get("is_sample")]
+    if source == "sample":
+        return [row for row in rows if row.get("is_sample")]
+    return rows
+
+
+def _all_rows(conn, source: str = "all") -> list[dict]:
+    rows = [dict(row) for row in conn.execute("SELECT * FROM reports ORDER BY created_at").fetchall()]
+    return _filter_source(rows, source)
 
 
 def _voter_trust(conn) -> dict[str, float]:
@@ -68,8 +78,8 @@ def _rate_clusters(rows: list[dict], clusters: list[dict], eps_m: float,
     return clusters
 
 
-def _rows_with_voters(conn) -> tuple[list[dict], dict[str, float]]:
-    rows = _all_rows(conn)
+def _rows_with_voters(conn, source: str = "all") -> tuple[list[dict], dict[str, float]]:
+    rows = _all_rows(conn, source=source)
     votes = _votes_by_report(conn)
     for row in rows:
         row["witness_voters"] = votes.get(row["public_id"], [])
@@ -77,9 +87,9 @@ def _rows_with_voters(conn) -> tuple[list[dict], dict[str, float]]:
 
 
 @router.get("/summary")
-def summary() -> dict:
+def summary(source: str = Query(default="all", pattern="^(all|citizen|sample)$")) -> dict:
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
     statuses = {"unverified": 0, "possible_duplicate": 0, "corroborated": 0}
     languages: dict[str, int] = {}
     categories: dict[str, int] = {}
@@ -103,9 +113,13 @@ def summary() -> dict:
 
 
 @router.get("/hotspots")
-def hotspots(eps_m: float = EPS_METRES, min_samples: int = MIN_SAMPLES) -> dict:
+def hotspots(
+    eps_m: float = EPS_METRES,
+    min_samples: int = MIN_SAMPLES,
+    source: str = Query(default="all", pattern="^(all|citizen|sample)$"),
+) -> dict:
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
     clusters = build_hotspots(rows, eps_m=max(25.0, min(eps_m, 2000.0)),
                               min_samples=max(2, min(min_samples, 10)))
     clusters = _rate_clusters(rows, clusters, eps_m, min_samples)
@@ -137,10 +151,13 @@ def hotspots(eps_m: float = EPS_METRES, min_samples: int = MIN_SAMPLES) -> dict:
 
 
 @router.get("/corridors")
-def corridors(limit: int = Query(default=5, ge=1, le=20)) -> dict:
+def corridors(
+    limit: int = Query(default=5, ge=1, le=20),
+    source: str = Query(default="all", pattern="^(all|citizen|sample)$"),
+) -> dict:
     """Ranked named stretches: the same reports, read as roads not dots."""
     with db() as conn:
-        rows, trust = _rows_with_voters(conn)
+        rows, trust = _rows_with_voters(conn, source=source)
     ranked = build_corridors(rows, limit=limit, voter_trust=trust)
     return {
         "count": len(ranked),
@@ -153,10 +170,13 @@ def corridors(limit: int = Query(default=5, ge=1, le=20)) -> dict:
 
 
 @router.get("/forecast")
-def forecast(horizon: int = Query(default=3, ge=1, le=6)) -> dict:
+def forecast(
+    horizon: int = Query(default=3, ge=1, le=6),
+    source: str = Query(default="all", pattern="^(all|citizen|sample)$"),
+) -> dict:
     """What the next hours look like, from the time-of-day pattern so far."""
     with db() as conn:
-        rows, trust = _rows_with_voters(conn)
+        rows, trust = _rows_with_voters(conn, source=source)
     return build_forecast(rows, horizon=horizon, voter_trust=trust)
 
 
@@ -287,10 +307,10 @@ def civic_brief(label: str = Query(min_length=2, max_length=120)) -> dict:
 
 
 @router.get("/clock")
-def clock() -> dict:
+def clock(source: str = Query(default="all", pattern="^(all|citizen|sample)$")) -> dict:
     """24-hour risk clock with the busiest three-hour window."""
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
     hours = [0] * 24
     for row in rows:
         hours[hour_of_iso(row["created_at"])] += 1
@@ -320,9 +340,9 @@ def clock() -> dict:
 
 
 @router.get("/by-hour")
-def by_hour() -> dict:
+def by_hour(source: str = Query(default="all", pattern="^(all|citizen|sample)$")) -> dict:
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
     hours = [0] * 24
     for row in rows:
         hours[hour_of_iso(row["created_at"])] += 1
@@ -337,10 +357,14 @@ def by_hour() -> dict:
 
 
 @router.get("/map")
-def map_view(status: str = "all", category: str = "all") -> dict:
+def map_view(
+    status: str = "all",
+    category: str = "all",
+    source: str = Query(default="all", pattern="^(all|citizen|sample)$"),
+) -> dict:
     """Everything the map needs in one call: reports, hotspots and bounds."""
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
     if status and status != "all":
         rows = [row for row in rows if row["status"] == status]
     if category and category != "all":
@@ -382,6 +406,21 @@ def map_view(status: str = "all", category: str = "all") -> dict:
 
     hotspots = _rate_clusters(rows, build_hotspots(rows, EPS_METRES, MIN_SAMPLES),
                               EPS_METRES, MIN_SAMPLES)
+    by_id = {row["public_id"]: row for row in rows}
+    for spot in hotspots:
+        label = next(
+            (
+                by_id[pid].get("location_label")
+                for pid in reversed(spot["report_ids"])
+                if by_id.get(pid) and by_id[pid].get("location_label")
+            ),
+            None,
+        )
+        if not label:
+            snap = road_topology.snap_to_road(spot["lat"], spot["lng"])
+            if snap.get("matched"):
+                label = snap.get("road_name")
+        spot["location_label"] = label
     bounds = None
     if rows:
         lats = [row["lat"] for row in rows]
@@ -400,10 +439,10 @@ def map_view(status: str = "all", category: str = "all") -> dict:
 
 
 @router.get("/trends")
-def trends() -> dict:
+def trends(source: str = Query(default="all", pattern="^(all|citizen|sample)$")) -> dict:
     """Which corridors are getting worse this week than last week."""
     with db() as conn:
-        rows, trust = _rows_with_voters(conn)
+        rows, trust = _rows_with_voters(conn, source=source)
     ranked = build_corridors(rows, limit=20, voter_trust=trust)
     now = max((parse_iso(row["created_at"]) for row in rows), default=datetime.now(timezone.utc))
     week_ago = now - timedelta(days=7)
@@ -444,10 +483,13 @@ def trends() -> dict:
 
 
 @router.get("/patrol-route")
-def patrol_route(limit: int = Query(default=6, ge=2, le=12)) -> dict:
+def patrol_route(
+    limit: int = Query(default=6, ge=2, le=12),
+    source: str = Query(default="all", pattern="^(all|citizen|sample)$"),
+) -> dict:
     """A suggested patrol order over the worst corridors, nearest-neighbour."""
     with db() as conn:
-        rows, trust = _rows_with_voters(conn)
+        rows, trust = _rows_with_voters(conn, source=source)
     ranked = build_corridors(rows, limit=limit, voter_trust=trust)
     if len(ranked) < 2:
         return {"stops": [], "total_km": 0.0,
@@ -487,10 +529,10 @@ def patrol_route(limit: int = Query(default=6, ge=2, le=12)) -> dict:
 
 
 @router.get("/matrix")
-def vehicle_matrix() -> dict:
+def vehicle_matrix(source: str = Query(default="all", pattern="^(all|citizen|sample)$")) -> dict:
     """Which vehicles do what, where — vehicle x category counts."""
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
     vehicles = ["two_wheeler", "car", "auto", "bus", "truck", "unknown"]
     categories = ["wrong_way", "wrong_side_parking", "signal_violation",
                   "dangerous_driving", "other"]
@@ -514,10 +556,10 @@ def vehicle_matrix() -> dict:
 
 
 @router.get("/topology")
-def topology() -> dict:
+def topology(source: str = Query(default="all", pattern="^(all|citizen|sample)$")) -> dict:
     """Mapped one-way road segments and live report counts per segment."""
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
     return road_topology.topology_summary(rows)
 
 
@@ -535,10 +577,14 @@ def topology_check(
 
 
 @router.get("/export.geojson")
-def export_geojson(status: str = "all", category: str = "all") -> Response:
+def export_geojson(
+    status: str = "all",
+    category: str = "all",
+    source: str = Query(default="all", pattern="^(all|citizen|sample)$"),
+) -> Response:
     """RFC 7946 GeoJSON FeatureCollection for QGIS, ArcGIS or ASTraM ingestion."""
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
         ledger = evidence.verify(conn)
 
     if status and status != "all":
@@ -628,10 +674,14 @@ def export_geojson(status: str = "all", category: str = "all") -> Response:
 
 
 @router.get("/export.csv")
-def export_csv(status: str = "all", category: str = "all") -> Response:
+def export_csv(
+    status: str = "all",
+    category: str = "all",
+    source: str = Query(default="all", pattern="^(all|citizen|sample)$"),
+) -> Response:
     """Flat CSV table for spreadsheet review and municipal filing."""
     with db() as conn:
-        rows = _all_rows(conn)
+        rows = _all_rows(conn, source=source)
 
     if status and status != "all":
         rows = [row for row in rows if row["status"] == status]
@@ -709,11 +759,14 @@ async def live_updates() -> StreamingResponse:
 
 @router.get("/qr.svg")
 def report_qr_svg(request: Request, url: str | None = Query(default=None)) -> Response:
-    """Render an offline/pure-Python SVG QR code pointing to `/report` for multi-phone live demos."""
-    target = (url or "").strip()
-    if not (target.startswith("http://") or target.startswith("https://")) or len(target) > 300:
-        base = str(request.base_url).rstrip("/")
-        target = f"{base}/report"
+    """Render a pure-Python SVG QR code pointing to this deployment's `/report` page."""
+    base = str(request.base_url).rstrip("/")
+    target = f"{base}/report"
+    candidate = (url or "").strip()
+    if candidate and len(candidate) <= 300:
+        parsed = urlparse(candidate)
+        if parsed.scheme in {"http", "https"} and parsed.netloc == request.url.netloc:
+            target = candidate
     qr = segno.make(target, error="m")
     buf = io.BytesIO()
     qr.save(buf, kind="svg", scale=6, border=2, dark="#191c1f", light="#f7f5f1")

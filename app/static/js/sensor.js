@@ -23,6 +23,8 @@ const state = {
   opticalOpposing: false,
   window: [],
   simTimer: null,
+  lastLiveSubmitAt: 0,
+  liveSubmitBusy: false,
 };
 
 function setText(id, text) {
@@ -140,7 +142,7 @@ async function syncBundle() {
     }),
   });
   await new Promise((resolve) => {
-    const tx = db.transaction(BUNDLE_STORE, "write" in db ? "readwrite" : "readwrite");
+    const tx = db.transaction(BUNDLE_STORE, "readwrite");
     tx.objectStore(BUNDLE_STORE).clear().onsuccess = () => resolve();
   });
   await refreshBundleCount();
@@ -231,8 +233,13 @@ function startLiveSensors() {
       if (state.window.length > 10) state.window.shift();
       drawTrace(state.window, null);
       updateGateHud(sample, null);
-      if (state.window.length >= 3) {
-        submitWindow([...state.window], false);
+      const now = Date.now();
+      if (state.window.length >= 3 && !state.liveSubmitBusy && now - state.lastLiveSubmitAt >= 3000) {
+        state.lastLiveSubmitAt = now;
+        state.liveSubmitBusy = true;
+        submitWindow([...state.window], false).finally(() => {
+          state.liveSubmitBusy = false;
+        });
       }
     },
     (err) => {

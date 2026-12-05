@@ -41,13 +41,23 @@ const BAND_LABELS = {
 
 const LANG_STORAGE_KEY = "wrongway.lang";
 
-async function api(path, options = {}) {
+async function api(path, options = {}, _retried = false) {
   // Every request carries the signed device identity once it exists, so the
   // server never has to trust a token this browser made up by itself.
   const device = await deviceToken();
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
   if (device) headers["X-Wrongway-Device"] = device;
   const res = await fetch(path, { ...options, headers });
+  if (res.status === 401 && device && !_retried) {
+    // Handle rotated server keys or serverless cold-start ephemeral keys seamlessly.
+    try {
+      localStorage.removeItem(DEVICE_KEY);
+    } catch (_) {
+      /* ignore storage blocks */
+    }
+    devicePromise = null;
+    return api(path, options, true);
+  }
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {

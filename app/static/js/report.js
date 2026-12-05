@@ -32,6 +32,7 @@ let recorder = null;
 const REC_CHIP = {
   starting: "Opening microphone",
   listening: "Recording · live",
+  "audio-only": "Recording · audio draft",
   stopped: "Recording stopped",
   blocked: "Recorder unavailable",
   "meter-only": "Microphone only · no speech engine",
@@ -361,6 +362,51 @@ async function checkRoadTopology(lat, lng, accuracy) {
     drawReportVector();
   } catch (_) {
     /* non-blocking hint */
+  }
+  checkNearbyReports(lat, lng);
+}
+
+async function checkNearbyReports(lat, lng) {
+  const box = $("nearby-alert");
+  if (!box) return;
+  try {
+    const res = await api(
+      `/api/reports/nearby?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&limit=1`
+    );
+    if (!res.nearby || !res.nearby.length) {
+      box.hidden = true;
+      return;
+    }
+    const top = res.nearby[0];
+    box.hidden = false;
+    box.className = "callout";
+    box.innerHTML =
+      `<strong>Active report nearby</strong> · <span class="mono">${escapeHtml(top.public_id)}</span> ` +
+      `(${top.distance_m} m away · ${escapeHtml(timeAgo(top.created_at))})<br>` +
+      `<span class="hint">${escapeHtml(top.description.slice(0, 110))}${top.description.length > 110 ? "…" : ""}</span><br>` +
+      `<button class="witness-btn" type="button" id="btn-nearby-witness" data-id="${escapeHtml(top.public_id)}" style="margin-top:8px;">` +
+      `Confirm I saw this too${top.witnesses ? ` · ${top.witnesses}` : ""}</button>`;
+    const btn = $("btn-nearby-witness");
+    if (btn) {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          const updated = await api(`/api/reports/${encodeURIComponent(top.public_id)}/witness`, {
+            method: "POST",
+            body: JSON.stringify({ voter: voterToken() }),
+          });
+          btn.textContent = updated.already_confirmed
+            ? "✓ Already confirmed"
+            : `✓ Confirmed witness (${updated.witnesses})`;
+          box.className = "callout ok";
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = `Retry (${err.message})`;
+        }
+      });
+    }
+  } catch (_) {
+    box.hidden = true;
   }
 }
 

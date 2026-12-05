@@ -78,6 +78,14 @@
           <option value="other">Other</option>
         </select>
       </div>
+      <div class="field">
+        <label for="filter-source">Source</label>
+        <select id="filter-source">
+          <option value="all">All sources</option>
+          <option value="citizen">Live citizen only</option>
+          <option value="sample">Sample data only</option>
+        </select>
+      </div>
       <button class="btn" id="btn-refresh" type="button">Refresh</button>
       <a class="btn" id="btn-export-geojson" href="/api/analytics/export.geojson">Export GeoJSON</a>
       <a class="btn" id="btn-export-csv" href="/api/analytics/export.csv">Export CSV</a>

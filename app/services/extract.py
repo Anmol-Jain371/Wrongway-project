@@ -227,6 +227,50 @@ def _clean_phrase(phrase: str) -> str | None:
     return phrase[:120] if len(phrase) >= 3 else None
 
 
+# Known Bengaluru hubs/roads matched directly when speakers omit prepositions
+# ("Silk Board flyover wrong way", "Electronic City Phase 1 bike opposite side").
+_KNOWN_LANDMARKS: tuple[tuple[str, str], ...] = (
+    ("electronic city phase 1", "Electronic City Phase 1"),
+    ("electronic city phase 2", "Electronic City Phase 2"),
+    ("electronic city", "Electronic City"),
+    ("neeladri road", "Neeladri Road"),
+    ("neeladri", "Neeladri Road"),
+    ("silk board flyover", "Silk Board flyover"),
+    ("silk board", "Silk Board junction"),
+    ("marathahalli bridge", "Marathahalli bridge"),
+    ("marathahalli", "Marathahalli"),
+    ("hebbal flyover", "Hebbal flyover"),
+    ("hebbal", "Hebbal"),
+    ("outer ring road", "Outer Ring Road"),
+    ("hosur road", "Hosur Road"),
+    ("sarjapur road", "Sarjapur Road"),
+    ("bannerghatta road", "Bannerghatta Road"),
+    ("kr market", "KR Market"),
+    ("k r market", "KR Market"),
+    ("kengeri", "Kengeri"),
+    ("jayanagar", "Jayanagar"),
+    ("indiranagar", "Indiranagar"),
+    ("koramangala", "Koramangala"),
+    ("bellandur", "Bellandur"),
+    ("hsr layout", "HSR Layout"),
+    ("whitefield", "Whitefield"),
+    ("tin factory", "Tin Factory"),
+    ("mekhri circle", "Mekhri Circle"),
+    ("domlur", "Domlur"),
+    ("yeshwanthpur", "Yeshwanthpur"),
+    ("majestic", "Majestic"),
+    ("mg road", "MG Road"),
+    ("brigade road", "Brigade Road"),
+    ("ಸಿಲ್ಕ್ ಬೋರ್ಡ್", "ಸಿಲ್ಕ್ ಬೋರ್ಡ್"),
+    ("ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ", "ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ"),
+    ("ಮರಾಠಹಳ್ಳಿ", "ಮರಾಠಹಳ್ಳಿ"),
+    ("हेब्बल", "हेब्बल"),
+    ("सिल्क बोर्ड", "सिल्क बोर्ड"),
+    ("मराठाहल्ली", "मराठाहल्ली"),
+    ("इलेक्ट्रॉनिक सिटी", "इलेक्ट्रॉनिक सिटी"),
+)
+
+
 def extract_location_label(text: str) -> str | None:
     for pattern in _LOCATION_PATTERNS:
         match = pattern.search(text)
@@ -252,6 +296,10 @@ def extract_location_label(text: str) -> str | None:
         words = text[:roman_match.start()].strip(" ,.-").split()
         if words:
             return _clean_phrase(" ".join(words[-6:]))
+
+    for needle, label in _KNOWN_LANDMARKS:
+        if _latin_hit(text, needle):
+            return label
 
     return None
 

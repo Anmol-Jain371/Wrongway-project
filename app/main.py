@@ -16,10 +16,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .database import db, init_db
+from .database import db, init_db, is_postgres, storage_backend
 from .routes import analytics, evidence, reports, telemetry
 from .services import evidence as ledger
-from .services import live_stream
+from .services import live_stream, road_topology, transcribe
 
 STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 
@@ -67,7 +67,20 @@ app.mount("/static", LiveStaticFiles(directory=STATIC_DIR), name="static")
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok", "service": "wrongway", "version": __version__}
+    has_env_keys = bool(
+        os.environ.get("WRONGWAY_EVIDENCE_KEY") and os.environ.get("WRONGWAY_DEVICE_KEY")
+    )
+    persistent_keys = has_env_keys or not (os.environ.get("VERCEL") or is_postgres())
+    return {
+        "status": "ok",
+        "service": "wrongway",
+        "version": __version__,
+        "storage_backend": storage_backend(),
+        "asr_configured": transcribe.asr_configured(),
+        "persistent_signing_keys": persistent_keys,
+        "osm_ways_loaded": road_topology.OSM_WAYS_COUNT,
+        "vercel": bool(os.environ.get("VERCEL")),
+    }
 
 
 def _page(name: str) -> FileResponse:
