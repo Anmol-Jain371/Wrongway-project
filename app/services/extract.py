@@ -171,7 +171,9 @@ _ROMAN_MARKERS = re.compile(
 _CLAUSE_BREAK = re.compile(r"\b(?:and|which|but|that|because|when|while|who|then)\b", re.I)
 
 _TRAILING_NOISE = re.compile(
-    r"\b(?:coming|going|driving|moving|please|now|today|yesterday|fast|slowly)\b.*$", re.I
+    r"\b(?:coming|going|driving|moving|please|now|today|yesterday|fast|slowly|"
+    r"around|during|at\s+\d|in\s+the\s+(?:morning|afternoon|evening|night)|at\s+night)\b.*$",
+    re.I,
 )
 
 

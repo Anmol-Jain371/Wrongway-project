@@ -160,12 +160,12 @@ class _PgConn:
 
     def execute(self, sql: str, params=()) -> _PgCursor:
         pg_sql = _translate_placeholders(sql).strip()
-        upper = pg_sql.upper()
+        upper_norm = " ".join(pg_sql.upper().split())
         returning_col = None
-        if upper.startswith("INSERT INTO EVIDENCE") and "RETURNING" not in upper:
+        if upper_norm.startswith("INSERT INTO EVIDENCE") and "RETURNING" not in upper_norm:
             pg_sql = f"{pg_sql.rstrip(';')} RETURNING seq"
             returning_col = "seq"
-        elif upper.startswith("INSERT INTO REPORTS") and "RETURNING" not in upper:
+        elif upper_norm.startswith("INSERT INTO REPORTS") and "RETURNING" not in upper_norm:
             pg_sql = f"{pg_sql.rstrip(';')} RETURNING id"
             returning_col = "id"
 

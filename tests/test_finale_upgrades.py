@@ -185,6 +185,12 @@ def test_direct_landmark_extraction_without_preposition(client):
     assert r2["category"] == "wrong_way"
     assert r2["location_label"] == "Electronic City Phase 1"
 
+    r3 = client.post(
+        "/api/extract",
+        json={"text": "Two bikes came wrong side near Silk Board junction around eight in the evening.", "language": "en-IN"},
+    ).json()
+    assert r3["location_label"] == "Silk Board junction"
+
 
 def test_source_filter_and_nearby_reports(client):
     from datetime import datetime, timezone
