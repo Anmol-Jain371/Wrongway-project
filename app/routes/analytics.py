@@ -628,6 +628,8 @@ def export_geojson(
                 "vehicles": vehicles,
                 "witnesses": int(row.get("witnesses") or 0),
                 "location_label": row.get("location_label"),
+                "method": row.get("method") or "rule_based",
+                "input_channel": row.get("input_channel") or "typed",
                 "is_sample": bool(row["is_sample"]),
                 "observed_bearing_deg": bearing,
                 "road_segment": snap.get("segment_id") if snap.get("matched") else None,
@@ -701,7 +703,7 @@ def export_csv(
         "public_id", f"created_at ({zone})", "category", "status", "vehicles",
         "witnesses", "lat", "lng", "accuracy_m", "observed_bearing_deg",
         "location_label", "road_segment", "oneway", "snap_distance_m",
-        "vector_status", "is_sample", "description",
+        "vector_status", "method", "input_channel", "is_sample", "description",
     ])
     for row in rows:
         try:
@@ -731,6 +733,8 @@ def export_csv(
             snap.get("oneway") if snap.get("matched") else "",
             snap.get("snap_distance_m") if snap.get("matched") else "",
             vector.get("vector_status") if vector else "",
+            row.get("method") or "rule_based",
+            row.get("input_channel") or "typed",
             bool(row["is_sample"]),
             row["description"],
         ])

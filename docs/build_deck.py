@@ -110,7 +110,7 @@ class Deck:
         self.c = canvas.Canvas(str(path), pagesize=(W, H))
         self.c.setTitle("WRONGWAY — pitch deck")
         self.c.setAuthor("Anmol Jain")
-        self.c.setSubject("Voice-first civic reporting for wrong-way driving, Bengaluru")
+        self.c.setSubject("Voice-first civic reporting for wrong-way driving, India")
         self.n = 0
 
     def page(self, eyebrow: str, title: str | None = None) -> float:
@@ -131,7 +131,7 @@ class Deck:
         rule(c, M, 48, RIGHT, LINE, 0.6)
         c.setFont(MONO, 7.8)
         c.setFillColor(INK3)
-        c.drawString(M, 34, "Bengaluru · public infrastructure and civic services")
+        c.drawString(M, 34, "India · public infrastructure and civic services")
         c.drawRightString(RIGHT, 34, "Correctness over appearance. Evidence over claims.")
 
         if title:
@@ -226,7 +226,7 @@ def image(c, name, x, y_top, w):
 # ================================================================ slides
 def s01(d: Deck):
     c = d.c
-    d.page("Bengaluru · 2026")
+    d.page("India · 2026")
     c.setFont(SANSB, 62)
     c.setFillColor(INK)
     c.drawString(M, 476, "WRONGWAY")
@@ -235,7 +235,7 @@ def s01(d: Deck):
     c.line(M, 452, M + 118, 452)
     para(
         c,
-        "Voice-first civic reporting for wrong-way driving.<br/>"
+        "Voice-first civic reporting for wrong-way driving across India.<br/>"
         "Speak it, confirm it, and see where the same stretch keeps repeating.",
         M, 424, 600, _style(18.5, 26, color=INK2),
     )
@@ -247,7 +247,7 @@ def s01(d: Deck):
 
     c.setFont(MONO, 9.2)
     c.setFillColor(INK3)
-    c.drawString(M, 150, "HTML · CSS · VANILLA JS  /  FASTAPI  /  SQLITE  /  LEAFLET + OSM  /  WEB SPEECH API")
+    c.drawString(M, 150, "HTML · CSS · VANILLA JS  /  FASTAPI  /  SQLITE OR POSTGRES  /  LEAFLET + OSM  /  VOICE + EDGE")
     c.drawString(M, 134, "NO ACCOUNT · NO APP INSTALL · NO API KEYS · NO PAID SERVICES")
     c.setFillColor(ACCENT2)
     c.drawString(M, 106, "github.com/Anmol-Jain371/Wrongway-project")
@@ -429,8 +429,8 @@ def s06(d: Deck):
     y = d.page("05 · What is actually built", "Claims we can point at.")
     cards = [
         ("145", "tests, passing, no network and no browser", "pytest"),
-        ("6", "pages served by the API, one design system", "app/static"),
-        ("6", "languages the API reads; 3 offered in the UI", "en kn hi ta te mr"),
+        ("26+280", "pan-India curated corridors + OSM one-ways", "app/services"),
+        ("6", "Indian languages supported end to end in API & UI", "en kn hi ta te mr"),
         ("20", "labelled sample reports, never shown unlabelled", "is_sample = 1"),
     ]
     for i, (val, label, note) in enumerate(cards):
@@ -440,14 +440,14 @@ def s06(d: Deck):
         c, 660, 560, [148, 300, 92],
         ["Layer", "Decision", "Cost"],
         [
-            ("Speech", "Browser Web Speech API, transcript always editable", "free"),
+            ("Speech", "Browser Web Speech + optional in-memory Whisper ASR", "free/opt"),
             ("Structure", "Rule-based extraction, labelled as such in every row", "free"),
-            ("Storage", "SQLite file on disk, path configurable", "free"),
-            ("Maps", "Leaflet, Esri light basemap, OSM failover", "free"),
+            ("Storage", "SQLite default or Postgres via DATABASE_URL", "free"),
+            ("Maps", "Leaflet, Esri light basemap, 280 OSM one-ways", "free"),
             ("Identity", "Server-signed device token, 12 votes an hour", "free"),
-            ("Ledger", "Keyed hash chain over every report and vote", "free"),
-            ("Hosting", "Any Linux host or container, no managed service", "free"),
-            ("Deploy", "One container, one command, seed on boot", "free"),
+            ("Ledger", "Keyed HMAC-SHA256 hash chain + live tamper test", "free"),
+            ("Edge", "4-gate GPS/compass kinematic replay on /sensor", "free"),
+            ("Stage", "Live Judge QR, Live Pulse feed & source filtering", "free"),
         ],
         pad=11,
     )
@@ -480,8 +480,8 @@ def s07(d: Deck):
         (
             "The rider",
             "Commutes Marathahalli \u2194 Whitefield twice a day. Sees the same wrong-way move most evenings.",
-            "No account, no install. Speaks one sentence in English, Kannada or Hindi, checks the draft, submits. The reporting cost is under a minute, one hand, after stopping.",
-            "Millions of daily two-wheeler & car commuters across Bengaluru; starting with 500+ regular peak-hour riders on one pilot stretch.",
+            "No account, no install. Speaks in six Indian languages, checks the draft, submits. The reporting cost is under a minute, one hand, after stopping.",
+            "Daily commuters across Indian metros (Delhi, Mumbai, Bengaluru, Hyderabad, Chennai, Pune); starting with pilot corridors.",
         ),
         (
             "The ward engineer",
@@ -521,12 +521,12 @@ def s08(d: Deck):
         [
             ("Python + FastAPI", "3.11+, Pydantic, 20+ REST endpoints",
              "One process, validation at the boundary, interactive /docs for free", "Any ASGI host"),
-            ("SQLite", "One file, configurable path",
-             "A prototype has no need for a cluster; a file is inspectable and copies in seconds", "Postgres, same SQL"),
-            ("Leaflet + OSM", "Esri Gray Canvas, OSM failover",
-             "No key, no billing, readable at 100 m; a paid map adds no product value", "Tiles degrade, markers stay"),
-            ("Web Speech API", "Chrome and Edge, typed + preset fallback",
-             "Free, no key, no audio sent to a vendor we would have to name", "Typed report, same fields"),
+            ("SQLite / Postgres", "SQLite file default; Postgres via DATABASE_URL",
+             "Zero-key local disk file by default; set DATABASE_URL for Neon/Supabase cloud persistence", "Fallback to /tmp SQLite"),
+            ("Leaflet + OSM", "Esri Gray Canvas, 26 pan-India + 280 OSM ways",
+             "No key, no billing, 0.01-deg spatial grid snapping; paid map adds no value", "Tiles degrade, markers stay"),
+            ("Web Speech + ASR", "Browser Web Speech + optional /api/transcribe",
+             "Zero-key browser capture first; optional in-memory Whisper fallback for iOS/noisy rooms", "Typed & audio playback"),
             ("Device token", "Server-signed w1.<id>.<hmac>, 12/hr",
              "Stops refresh/incognito inflation; per-IP minting throttled", "Counts stay per device"),
             ("Docker", "One image, seed on boot",
@@ -671,7 +671,7 @@ def s12(d: Deck):
     items = [
         ("A moderation queue for contested clusters", "so a ward can reject a stretch in one click, and the rejection is as visible as the report."),
         ("An exported evidence bundle", "chain head, report IDs and accuracy radii in one file a reviewer can recompute."),
-        ("A second city\u2019s worth of corridors", "to find out whether the rules travel or only fit Bengaluru."),
+        ("Pan-India OSM street density", "expand 0.01-deg OSM oneway=yes extracts beyond Bengaluru to all Tier-1 metros."),
         ("A written hand-off with one ward", "the only test of this product that actually matters."),
     ]
     cy = 376
@@ -717,7 +717,7 @@ def s12(d: Deck):
 
     c.setFont(MONO, 8.6)
     c.setFillColor(INK3)
-    c.drawString(M, 132, "WRONGWAY · BENGALURU · PUBLIC INFRASTRUCTURE AND CIVIC SERVICES THEME")
+    c.drawString(M, 132, "WRONGWAY · INDIA · PUBLIC INFRASTRUCTURE AND CIVIC SERVICES THEME")
     c.setFillColor(ACCENT2)
     c.drawString(M, 112, "Correctness over appearance. Evidence over claims.")
 

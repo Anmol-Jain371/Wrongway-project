@@ -339,6 +339,14 @@ def test_tamper_dry_run_input_channel_and_brief_source_filter(client):
     assert tamper["tamper_detected"] is True
     assert tamper["stored_hash"] != tamper["tampered_hash"]
 
+    # Confirm exports carry method + input_channel cleanly
+    geo = client.get("/api/analytics/export.geojson?source=citizen").json()
+    report_features = [f for f in geo["features"] if f["properties"]["feature_type"] == "report"]
+    assert report_features[0]["properties"]["input_channel"] == "server_asr"
+    csv_text = client.get("/api/analytics/export.csv?source=citizen").text
+    assert "input_channel" in csv_text.splitlines()[0]
+    assert "server_asr" in csv_text
+
     # Confirm DB chain remained untouched and 100% verified after tamper dry-run.
     chain = client.get("/api/evidence/chain").json()
     assert chain["verified"] is True
