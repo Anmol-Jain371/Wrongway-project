@@ -3065,3 +3065,15 @@ tbody td small {
   color: var(--ink-3);
   font-size: 11px;
 }
+
+@media (max-width: 560px) {
+  .toolbar .field {
+    flex: 1 1 135px;
+    min-width: 0;
+  }
+
+  .history-toolbar .field {
+    flex: 1 1 135px;
+    min-width: 0;
+  }
+}

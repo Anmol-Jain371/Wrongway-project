@@ -22,6 +22,8 @@ const state = {
   vectorLayer: null,
   recording: false,
   inputChannel: "typed",
+  asrConfigured: false,
+  lastAudioBlob: null,
   map: null,
   marker: null,
 };
@@ -110,8 +112,19 @@ if (!speechSupported()) {
   $("browser-note").hidden = false;
 }
 
-async function tryServerTranscribe(blob) {
-  if (!blob || state.description.trim()) return;
+fetch("/api/health")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((h) => {
+    if (h && h.asr_configured) {
+      state.asrConfigured = true;
+      const btn = $("btn-server-transcribe");
+      if (btn && state.lastAudioBlob) btn.hidden = false;
+    }
+  })
+  .catch(() => {});
+
+async function tryServerTranscribe(blob, forceReplace = false) {
+  if (!blob || (!forceReplace && state.description.trim())) return;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   try {
     setMicStatus("Checking server audio transcription…", false);
@@ -135,13 +148,21 @@ async function tryServerTranscribe(blob) {
       setMicStatus("Transcribed via server ASR. Review and edit below.", false);
     } else if (!state.description.trim()) {
       setMicStatus(
-        "Audio draft captured below. Play it back and type or verify the text (no server ASR key is set).",
+        lastVoiceError ||
+          "Audio draft captured below. Play it back and type or verify the text (no server ASR key is set).",
         false
       );
     }
   } catch (_) {
     /* keep existing mic status and local audio player */
   }
+}
+
+const serverTranscribeBtn = $("btn-server-transcribe");
+if (serverTranscribeBtn) {
+  serverTranscribeBtn.addEventListener("click", () => {
+    if (state.lastAudioBlob) tryServerTranscribe(state.lastAudioBlob, true);
+  });
 }
 
 recorder = new VoiceRecorder({
@@ -155,9 +176,13 @@ recorder = new VoiceRecorder({
     if (!wrap || !audio || !objectUrl) return;
     if (audio.src && audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
     audio.src = objectUrl;
+    state.lastAudioBlob = blob || null;
     wrap.hidden = false;
+    if (serverTranscribeBtn) {
+      serverTranscribeBtn.hidden = !(state.asrConfigured && state.lastAudioBlob);
+    }
     if (!state.description.trim() && blob) {
-      tryServerTranscribe(blob);
+      tryServerTranscribe(blob, false);
     }
   },
   onTranscript: (text) => {
@@ -208,6 +233,9 @@ $("mic-btn").addEventListener("click", () => {
     recorder.stop();
     return;
   }
+  lastVoiceError = "";
+  state.lastAudioBlob = null;
+  if (serverTranscribeBtn) serverTranscribeBtn.hidden = true;
   if (state.description.trim()) syncTranscript("");
   const wrap = $("audio-draft-wrap");
   if (wrap) wrap.hidden = true;
