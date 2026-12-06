@@ -143,6 +143,22 @@ def test_transcribe_zero_key_and_mocked_provider(client, monkeypatch):
     assert silent_res.json()["supported"] is True
     assert silent_res.json()["text"] == ""
 
+    # Real PCM WAV silence must be ignored locally before calling Groq
+    import io, wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x00" * 3200)
+    wav_res = client.post(
+        "/api/transcribe",
+        files={"file": ("voice.wav", buf.getvalue(), "audio/wav")},
+        data={"language": "kn-IN"},
+    )
+    assert wav_res.status_code == 200
+    assert wav_res.json()["text"] == ""
+
 
 def test_qr_svg_and_hotspot_label_enrichment(client):
     qr_res = client.get("/api/analytics/qr.svg?url=https://wrongway-project.vercel.app/report")

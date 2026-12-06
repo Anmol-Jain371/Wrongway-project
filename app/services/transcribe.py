@@ -8,7 +8,10 @@ status so the client keeps the local audio player and typing fallback.
 
 from __future__ import annotations
 
+import io
 import os
+import struct
+import wave
 
 import httpx
 
@@ -55,6 +58,23 @@ def _short_lang(language: str) -> str:
     return code if len(code) == 2 and code.isalpha() else "en"
 
 
+def _is_silent_wav(audio_bytes: bytes) -> bool:
+    """Return True if a PCM WAV payload contains near-zero silence."""
+    if not audio_bytes.startswith(b"RIFF") or b"WAVE" not in audio_bytes[:16]:
+        return False
+    try:
+        with wave.open(io.BytesIO(audio_bytes), "rb") as w:
+            if w.getsampwidth() != 2:
+                return False
+            frames = w.readframes(min(w.getnframes(), 160000))
+        if len(frames) < 4:
+            return True
+        samples = struct.unpack(f"<{len(frames) // 2}h", frames[: (len(frames) // 2) * 2])
+        return max(abs(s) for s in samples) < 128
+    except (wave.Error, struct.error, EOFError):
+        return False
+
+
 def transcribe_audio(
     audio_bytes: bytes,
     *,
@@ -86,6 +106,16 @@ def transcribe_audio(
         }
 
     provider_name, url, api_key, model = provider
+    if _is_silent_wav(audio_bytes):
+        return {
+            "supported": True,
+            "text": "",
+            "method": "server_asr",
+            "provider": provider_name,
+            "language": language,
+            "note": "Silent audio clip ignored.",
+        }
+
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     form_data = {"model": model, "language": _short_lang(language)}
     if provider_name in {"groq_whisper", "openai_whisper"}:

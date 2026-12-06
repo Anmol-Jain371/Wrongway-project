@@ -133,7 +133,8 @@ class VoiceRecorder {
       this.mediaRecorder.onstop = () => {
         if (this.audioChunks.length) {
           const blob = new Blob(this.audioChunks, { type: this.mediaRecorder.mimeType || "audio/webm" });
-          this.onAudio(URL.createObjectURL(blob), blob);
+          const hasSignal = !this.meterAttached || this.heardSpeech;
+          this.onAudio(URL.createObjectURL(blob), blob, hasSignal);
         }
         this.audioChunks = [];
         this.mediaRecorder = null;
@@ -155,6 +156,7 @@ class VoiceRecorder {
   }
 
   startMeter() {
+    this.meterAttached = false;
     if (!this.stream) return;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
@@ -162,6 +164,7 @@ class VoiceRecorder {
       this.audioContext = new AudioContextClass();
       const source = this.audioContext.createMediaStreamSource(this.stream);
       this.analyser = this.audioContext.createAnalyser();
+      this.meterAttached = true;
       this.analyser.fftSize = 512;
       this.analyser.smoothingTimeConstant = 0.75;
       source.connect(this.analyser);

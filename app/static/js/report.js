@@ -175,7 +175,7 @@ recorder = new VoiceRecorder({
   onLevel: (level) => {
     if (waveEl) waveEl.style.setProperty("--level", level.toFixed(3));
   },
-  onAudio: (objectUrl, blob) => {
+  onAudio: (objectUrl, blob, hadSignal = true) => {
     const wrap = $("audio-draft-wrap");
     const audio = $("audio-draft");
     if (!wrap || !audio || !objectUrl) return;
@@ -186,7 +186,7 @@ recorder = new VoiceRecorder({
     if (serverTranscribeBtn) {
       serverTranscribeBtn.hidden = !(state.asrConfigured && state.lastAudioBlob);
     }
-    if (!state.description.trim() && blob) {
+    if (!state.description.trim() && blob && hadSignal) {
       tryServerTranscribe(blob, false);
     }
   },
