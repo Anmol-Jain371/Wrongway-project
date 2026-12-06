@@ -88,13 +88,25 @@ def transcribe_audio(
     provider_name, url, api_key, model = provider
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     form_data = {"model": model, "language": _short_lang(language)}
+    if provider_name in {"groq_whisper", "openai_whisper"}:
+        form_data["response_format"] = "verbose_json"
     files = {"file": (filename or "voice.webm", audio_bytes, content_type or "audio/webm")}
 
     try:
         response = httpx.post(url, headers=headers, data=form_data, files=files, timeout=25.0)
         response.raise_for_status()
         payload = response.json()
-        text = str(payload.get("text") or "").strip()
+        segments = payload.get("segments")
+        if isinstance(segments, list) and segments:
+            kept = [
+                str(seg.get("text") or "").strip()
+                for seg in segments
+                if float(seg.get("no_speech_prob", 0.0)) <= 0.65
+                and float(seg.get("avg_logprob", 0.0)) > -1.3
+            ]
+            text = " ".join(part for part in kept if part).strip()
+        else:
+            text = str(payload.get("text") or "").strip()
         return {
             "supported": True,
             "text": text,

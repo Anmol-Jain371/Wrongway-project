@@ -146,6 +146,11 @@ async function tryServerTranscribe(blob, forceReplace = false) {
       state.inputChannel = "server_asr";
       syncTranscript(data.text);
       setMicStatus("Transcribed via server ASR. Review and edit below.", false);
+    } else if (data.supported && !state.description.trim()) {
+      setMicStatus(
+        lastVoiceError || "No clear speech detected in the clip. Speak closer or type below.",
+        false
+      );
     } else if (!state.description.trim()) {
       setMicStatus(
         lastVoiceError ||

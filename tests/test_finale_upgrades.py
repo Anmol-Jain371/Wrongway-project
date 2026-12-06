@@ -123,6 +123,26 @@ def test_transcribe_zero_key_and_mocked_provider(client, monkeypatch):
     assert ok_body["provider"] == "groq_whisper"
     assert "Electronic City" in ok_body["text"]
 
+    # Mocked silent clip hallucination ("Thank you." with high no_speech_prob) must be filtered
+    monkeypatch.setattr(
+        "app.services.transcribe.httpx.post",
+        lambda *args, **kwargs: types.SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "text": "Thank you.",
+                "segments": [{"text": "Thank you.", "no_speech_prob": 0.92, "avg_logprob": -1.5}],
+            },
+        ),
+    )
+    silent_res = client.post(
+        "/api/transcribe",
+        files={"file": ("voice.wav", b"silence", "audio/wav")},
+        data={"language": "en-IN"},
+    )
+    assert silent_res.status_code == 200
+    assert silent_res.json()["supported"] is True
+    assert silent_res.json()["text"] == ""
+
 
 def test_qr_svg_and_hotspot_label_enrichment(client):
     qr_res = client.get("/api/analytics/qr.svg?url=https://wrongway-project.vercel.app/report")
