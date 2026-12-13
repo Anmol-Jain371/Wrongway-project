@@ -3257,3 +3257,19 @@ h1, h2, h3 { font-family: "DM Sans", "Segoe UI", sans-serif; }
 @keyframes orb-orbit { to { transform: rotate(360deg); } }
 @keyframes orb-breathe { 50% { transform: scale(1.045); box-shadow: 0 0 25px #f6af7f, 0 0 48px #51b49aaa, inset 0 0 24px #fff9; } }
 @media (prefers-reduced-motion: reduce) { .home-start .mic-glyph, .home-start .mic-glyph::before, .home-start .mic-glyph::after { animation: none; } }
+
+/* Keep the illustration clear of readable copy at every viewport size. */
+.home-hero-copy { max-width: 450px; }
+.home-hero h1 { font-size: clamp(3.5rem, 5.1vw, 5.6rem); line-height: .98; max-width: 10ch; }
+.home-hero-lede { max-width: 28ch; }
+.journey-art { left: 40%; width: min(48%, 700px); bottom: -12px; }
+@media (max-width: 980px) {
+  .journey-art { left: 43%; width: 52%; bottom: 0; opacity: .8; }
+}
+@media (max-width: 560px) {
+  .home-hero-in { gap: 25px; padding-bottom: 28px; }
+  .home-hero h1 { font-size: clamp(3.1rem, 13vw, 4.3rem); }
+  .home-hero-copy { max-width: none; }
+  .journey-art { display: none; }
+  .home-start { margin-top: 0; }
+}
