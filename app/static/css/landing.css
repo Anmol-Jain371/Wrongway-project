@@ -56,3 +56,41 @@
   .night-orb { width: 74px; }
   .road-guide ol { grid-template-columns: 1fr; gap: 0; }
 }
+
+/* Shared interior pages retain their data controls inside the new road identity. */
+.road-interior { --accent: #c85434; --accent-2: #a53c22; --paper: #f4f4e9; --surface: #fffdf7; --line: #d9dfd1; --ink: #18312d; --ink-2: #4c6158; background: var(--paper); }
+.road-interior::before { display: none; }
+.road-interior .notice-bar { background: #e4efdc; color: #233b30; border-bottom: 1px solid #c5d9c5; }
+.road-interior .notice-bar b { color: #244838; }
+.road-interior .shell { padding-top: 16px; padding-bottom: 52px; }
+.road-interior .flow-head, .road-interior .console-head, .road-interior .page-head {
+  position: relative; isolation: isolate; overflow: hidden; background: #102420; color: #fffdf3;
+  border: 1px solid #38554b; border-radius: 22px; margin: 10px 0 22px;
+  padding: clamp(24px, 3.6vw, 48px); box-shadow: 0 18px 40px #12291f18;
+}
+.road-interior .flow-head::before, .road-interior .console-head::before, .road-interior .page-head::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, #102420f5, #102420cc 68%, #10242088),
+    url("/static/img/junction-night.jpg") center 58% / cover;
+}
+.road-interior .flow-head h1, .road-interior .console-head h1, .road-interior .page-head h1 {
+  color: #fffdf3; font: 700 clamp(32px, 4vw, 58px)/1.05 var(--sans); letter-spacing: -.045em;
+}
+.road-interior .flow-head p, .road-interior .console-head p, .road-interior .page-head p { color: #e0eade; }
+.road-interior .kicker { color: #d9ff77; }
+.road-interior .console-meta { position: relative; z-index: 1; }
+.road-interior .console-meta > div { background: #203b32; border-color: #688274; color: white; }
+.road-interior .console-meta dt { color: #cbdcca; }
+.road-interior .console-meta dd { color: white; }
+.road-interior .panel, .road-interior .ledger-card, .road-interior .replay-strip,
+.road-interior .brief-doc { background: #fffdf7; border-color: #d4dfcf; border-radius: 18px; }
+.road-interior .toolbar, .road-interior .history-toolbar { background: #e9efe3; border-color: #d4dfcf; border-radius: 17px; }
+.road-interior .step-pill.active { background: #214f42; color: white; }
+.road-interior .btn-accent, .road-interior .btn-primary { background: #214f42; border-color: #214f42; color: white; }
+.road-interior .btn-accent:hover, .road-interior .btn-primary:hover { background: #183b31; }
+.road-interior .mic { background: #214f42; border-color: #214f42; }
+.road-interior .map-workspace { border: 1px solid #d4dfcf; }
+@media print {
+  .road-header { display: none !important; }
+  .road-interior .brief-doc { background: white; box-shadow: none; border: 0; }
+}
