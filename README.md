@@ -291,3 +291,14 @@ them **sample** wherever they appear, and the dashboard states how many of its r
 against submitted. `python -m app.seed --reset` reloads them.
 
 Built for the *Public infrastructure and civic services* theme. Bengaluru, Karnataka.
+
+---
+
+## Hackathon presentation
+
+The four-slide finale deck introduces the road-safety problem, shows the voice-reporting workflow,
+explains how reports become visible on the map, and closes with a live demo sequence. The opening
+slide includes the supplied 10-second street video. In PowerPoint, start the slide show and click
+the video on slide 1 to play it.
+
+[Download the WRONGWAY finale presentation](docs/WRONGWAY_Finale_4_Slides.pptx)
