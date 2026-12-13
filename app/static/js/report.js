@@ -229,10 +229,6 @@ fetch("/api/health")
   .then((h) => {
     if (h && h.asr_configured) {
       state.asrConfigured = true;
-      if (recorder) recorder.setServerAsr(true);
-      if (state.lang === "en-IN") {
-        $("lang-note").textContent = "English audio is transcribed after you stop recording. Check the wording before continuing.";
-      }
       const btn = $("btn-server-transcribe");
       if (btn && state.lastAudioBlob) btn.hidden = false;
     }
@@ -302,13 +298,7 @@ recorder = new VoiceRecorder({
     if (serverTranscribeBtn) {
       serverTranscribeBtn.hidden = !(state.asrConfigured && state.lastAudioBlob);
     }
-    if (blob && hadSignal && state.asrConfigured) {
-      // Browser Web Speech often returns plausible but incorrect text. When
-      // server ASR is available, let Whisper replace that draft from the
-      // recorded audio instead of using it only when the browser returns empty.
-      const replaceBrowserDraft = state.inputChannel === "web_speech";
-      tryServerTranscribe(blob, replaceBrowserDraft);
-    } else if (!state.description.trim() && blob && hadSignal) {
+    if (!state.description.trim() && blob && hadSignal) {
       tryServerTranscribe(blob, false);
     }
   },
@@ -336,12 +326,7 @@ recorder = new VoiceRecorder({
     if (status === "starting") setMicStatus("Opening the microphone… allow the permission prompt.", true);
     if (status === "listening") setMicStatus("Listening — speak, then press stop.", true);
     if (status === "audio-only") {
-      setMicStatus(
-        state.asrConfigured
-          ? "Recording your voice — press stop for English transcription."
-          : "Recording audio draft — speak, then press stop to transcribe.",
-        true
-      );
+      setMicStatus("Recording audio draft — speak, then press stop to transcribe.", true);
     }
     if (status === "meter-only") {
       setMicStatus("Microphone live. This browser cannot transcribe — type the report.", false);
