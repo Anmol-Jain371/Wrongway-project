@@ -52,8 +52,66 @@ $("btn-copilot").addEventListener("click", (event) => {
   $("copilot-status").textContent = copilotActive ? "Listening for a report and a final command." : "Hands-free mode is off.";
 });
 
+async function corroborateNearbyByVoice() {
+  let lat = state.lat;
+  let lng = state.lng;
+  if ((lat === null || lng === null) && navigator.geolocation) {
+    try {
+      const pos = await new Promise((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 3000,
+          maximumAge: 10000,
+        })
+      );
+      lat = pos.coords.latitude;
+      lng = pos.coords.longitude;
+      setCoords(lat, lng, "gps", pos.coords.accuracy);
+    } catch (_) {
+      /* fall through to location prompt */
+    }
+  }
+  if (lat === null || lng === null) {
+    speakReply("Pick a location or enable GPS first to confirm a nearby report.");
+    return;
+  }
+  try {
+    const nearby = await api(`/api/reports/nearby?lat=${lat}&lng=${lng}&radius_m=500`);
+    const target = (nearby.reports || [])[0];
+    if (!target) {
+      speakReply("No recent report found nearby to confirm.");
+      return;
+    }
+    const res = await fetch(`/api/reports/${encodeURIComponent(target.public_id)}/witness`, {
+      method: "POST",
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      speakReply(body.detail || "This device already confirmed that report.");
+      return;
+    }
+    speakReply("Report corroborated by an independent witness.");
+    checkNearbyReports(lat, lng);
+  } catch (error) {
+    speakReply(`Could not confirm nearby report: ${error.message}`);
+  }
+}
+
 async function handleCopilotTranscript(text) {
   if (!copilotActive || copilotBusy) return false;
+  const witnessMatch = text
+    .trim()
+    .match(/(?:^|[\s,.!?])(i\s+saw\s+this\s+too|saw\s+this\s+too|confirm\s+nearby|confirm\s+report|corroborate)[\s,.!?]*$/i);
+  if (witnessMatch) {
+    copilotBusy = true;
+    try {
+      if (recorder && (recorder.active || recorder.starting)) recorder.stop();
+      await corroborateNearbyByVoice();
+      return true;
+    } finally {
+      copilotBusy = false;
+    }
+  }
   const match = text.trim().match(/(?:^|[\s,.!?])(?:(bhej do|kar do|submit|confirm|send)|(cancel|stop|reset|ruko))[\s,.!?]*$/i);
   if (!match) return false;
   copilotBusy = true;
@@ -252,7 +310,10 @@ recorder = new VoiceRecorder({
     if (text.trim()) state.inputChannel = "web_speech";
     if (copilotActive && interim) {
       // Keep the reviewed draft while a separate spoken command is still partial.
-    } else if (copilotActive && /(?:submit|confirm|send|bhej do|kar do|cancel|stop|reset|ruko)[\s,.!?]*$/i.test(text)) {
+    } else if (
+      copilotActive &&
+      /(?:i\s+saw\s+this\s+too|saw\s+this\s+too|confirm\s+nearby|confirm\s+report|corroborate|submit|confirm|send|bhej do|kar do|cancel|stop|reset|ruko)[\s,.!?]*$/i.test(text)
+    ) {
       handleCopilotTranscript(text);
     } else {
       syncTranscript(text);

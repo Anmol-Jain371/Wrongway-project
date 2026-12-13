@@ -25,6 +25,11 @@ const state = {
   simTimer: null,
   lastLiveSubmitAt: 0,
   liveSubmitBusy: false,
+  shieldActive: false,
+  shieldWatchId: null,
+  shieldSimTimer: null,
+  shieldLastCheckAt: 0,
+  shieldAnnounced: new Set(),
 };
 
 function setText(id, text) {
@@ -380,6 +385,155 @@ document.getElementById("sim-silk-opposing").addEventListener("click", () => run
 document.getElementById("sim-delhi-opposing")?.addEventListener("click", () => runReplay("Delhi Connaught Place wrong-way", buildDelhiCpWrongWay()));
 document.getElementById("sim-marathahalli-legal").addEventListener("click", () => runReplay("Marathahalli legal", buildMarathahalliLegal()));
 document.getElementById("sim-hebbal-noisy").addEventListener("click", () => runReplay("Hebbal noisy GPS", buildHebbalNoisy()));
+
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.sqrt(a));
+}
+
+function speakShield(message) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = "en-IN";
+  window.speechSynthesis.speak(utterance);
+}
+
+async function checkShieldProximity(lat, lng, isSimulation = false) {
+  try {
+    const res = await fetch(`/api/reports/nearby?lat=${lat}&lng=${lng}&radius_m=500`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const candidates = (data.reports || []).filter(
+      (r) => r.category === "wrong_way" || r.status === "corroborated"
+    );
+    const target = candidates[0] || (data.reports || [])[0];
+    if (!target) {
+      setText(
+        "shield-status",
+        `${isSimulation ? "[SIMULATION] " : ""}Scanning at ${lat.toFixed(4)}, ${lng.toFixed(4)} — no active wrong-way reports within 500 m.`
+      );
+      return;
+    }
+    const dist = Math.max(
+      20,
+      Math.round(haversineMeters(lat, lng, target.lat, target.lng) / 10) * 10
+    );
+    const place = target.location_label || "this corridor";
+    const lead =
+      target.status === "corroborated"
+        ? "Corroborated wrong-way reports"
+        : "Reported wrong-way hazard";
+    const caution = `Caution. ${lead} ahead on ${place}, ${dist} metres.`;
+    setText("shield-status", `${isSimulation ? "[SIMULATION] " : ""}${caution}`);
+    if (!state.shieldAnnounced.has(target.public_id)) {
+      state.shieldAnnounced.add(target.public_id);
+      speakShield(caution);
+    }
+  } catch (_) {
+    /* keep passive shield quiet on transient offline errors */
+  }
+}
+
+function stopPassiveShield() {
+  if (state.shieldWatchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(state.shieldWatchId);
+    state.shieldWatchId = null;
+  }
+  if (state.shieldSimTimer) {
+    clearInterval(state.shieldSimTimer);
+    state.shieldSimTimer = null;
+  }
+  state.shieldActive = false;
+  const btn = document.getElementById("btn-shield");
+  if (btn) {
+    btn.setAttribute("aria-pressed", "false");
+    btn.textContent = "Start passive Rider Shield";
+  }
+}
+
+function startPassiveShield() {
+  if (!navigator.geolocation) {
+    setText("shield-status", "GPS is unavailable in this browser — use Simulate rider approach (demo).");
+    return;
+  }
+  stopPassiveShield();
+  state.shieldActive = true;
+  state.shieldAnnounced.clear();
+  const btn = document.getElementById("btn-shield");
+  if (btn) {
+    btn.setAttribute("aria-pressed", "true");
+    btn.textContent = "Stop passive Rider Shield";
+  }
+  setText("sensor-mode", "PASSIVE RIDER SHIELD (READ-ONLY)");
+  setText("shield-status", "Passive shield active — monitoring nearby reported wrong-way zones.");
+  state.shieldWatchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      drawTrace([{ lat: latitude, lng: longitude }], null);
+      const now = Date.now();
+      if (now - state.shieldLastCheckAt >= 4500) {
+        state.shieldLastCheckAt = now;
+        checkShieldProximity(latitude, longitude, false);
+      }
+    },
+    (err) => {
+      setText("shield-status", `Shield GPS error: ${err.message}. Use Simulate rider approach (demo) indoors.`);
+      stopPassiveShield();
+    },
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+  );
+}
+
+async function simulateRiderApproach() {
+  stopPassiveShield();
+  state.shieldAnnounced.clear();
+  setText("sensor-mode", "SIMULATION · PASSIVE RIDER SHIELD");
+  setText("shield-status", "[SIMULATION] Loading nearest wrong-way corridor for approach demo…");
+
+  let target = { lat: 12.9173, lng: 77.6230, location_label: "Silk Board junction" };
+  try {
+    const res = await fetch("/api/reports?category=wrong_way&limit=5");
+    if (res.ok) {
+      const data = await res.json();
+      const first = (data.reports || [])[0];
+      if (first) target = first;
+    }
+  } catch (_) {
+    /* fallback to Silk Board coordinates */
+  }
+
+  const steps = [
+    { lat: target.lat - 0.0055, lng: target.lng - 0.0055 },
+    { lat: target.lat - 0.0036, lng: target.lng - 0.0036 },
+    { lat: target.lat - 0.0020, lng: target.lng - 0.0020 },
+    { lat: target.lat - 0.0011, lng: target.lng - 0.0011 },
+  ];
+  let idx = 0;
+  const trace = [];
+  state.shieldSimTimer = setInterval(async () => {
+    const pt = steps[idx];
+    trace.push(pt);
+    drawTrace(trace, null);
+    await checkShieldProximity(pt.lat, pt.lng, true);
+    idx += 1;
+    if (idx >= steps.length) {
+      clearInterval(state.shieldSimTimer);
+      state.shieldSimTimer = null;
+    }
+  }, 750);
+}
+
+document.getElementById("btn-shield")?.addEventListener("click", () => {
+  if (state.shieldActive) stopPassiveShield();
+  else startPassiveShield();
+});
+document.getElementById("btn-shield-sim")?.addEventListener("click", simulateRiderApproach);
 
 window.addEventListener("online", syncBundle);
 refreshBundleCount();

@@ -73,6 +73,20 @@
       </div>
     </div>
 
+    <div class="replay-strip" aria-label="Passive Rider Voice Shield" style="margin-top: 12px;">
+      <div class="replay-head">
+        <span class="badge">PASSIVE RIDER SHIELD</span>
+        <span class="hint">Read-only proximity warnings for passengers, pedestrians &amp; parked riders (nothing saved):</span>
+      </div>
+      <div class="btn-row" style="margin-top: 0;">
+        <button class="btn btn-accent" id="btn-shield" type="button" aria-pressed="false">Start passive Rider Shield</button>
+        <button class="btn" id="btn-shield-sim" type="button">Simulate rider approach (demo)</button>
+      </div>
+      <p class="hint" id="shield-status" aria-live="polite" style="margin: 8px 0 0;">
+        Standby — speaks a short caution when approaching a nearby wrong-way zone.
+      </p>
+    </div>
+
     <section class="map-workspace" aria-label="Sensor trajectory map" style="margin-top: 14px;">
       <div class="map-split">
         <div class="map" id="sensor-map"></div>

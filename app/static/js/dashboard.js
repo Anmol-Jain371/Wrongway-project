@@ -973,6 +973,28 @@ function dashSay(message) {
 async function askWrongway(raw) {
   const command = raw.trim().toLowerCase();
   if (!command) return dashSay("I did not hear a command. Please try again.");
+  if (/\b(i saw this too|saw this too|confirm nearby|confirm report|corroborate)\b/.test(command)) {
+    const reports = voiceMapData?.reports || [];
+    if (!reports.length) return dashSay("No recent report found nearby to confirm.");
+    const center = map.getCenter();
+    const target = [...reports].sort(
+      (a, b) =>
+        Math.hypot(a.lat - center.lat, a.lng - center.lng) -
+        Math.hypot(b.lat - center.lat, b.lng - center.lng)
+    )[0];
+    try {
+      const res = await fetch(`/api/reports/${encodeURIComponent(target.public_id)}/witness`, {
+        method: "POST",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return dashSay(body.detail || "This device already confirmed that report.");
+      await load();
+      map.setView([target.lat, target.lng], 16);
+      return dashSay("Report corroborated by an independent witness.");
+    } catch (error) {
+      return dashSay(`Could not corroborate report: ${error.message}`);
+    }
+  }
   const source = document.getElementById("filter-source");
   if (/\b(live|citizen)\b/.test(command)) {
     source.value = "citizen";
