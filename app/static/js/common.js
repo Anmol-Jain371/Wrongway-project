@@ -227,8 +227,33 @@ document.addEventListener("DOMContentLoaded", markActiveNav);
 /* Offline shell: lets a citizen open the app on a dead stretch of road. */
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/static/sw.js").catch(() => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       /* service workers are a progressive enhancement */
     });
   });
 }
+
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  const nav = document.querySelector(".nav-links");
+  if (!nav || nav.querySelector("[data-install-app]")) return;
+  const btn = document.createElement("button");
+  btn.setAttribute("data-install-app", "1");
+  btn.type = "button";
+  btn.className = "mini-btn";
+  btn.textContent = "Install app";
+  btn.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try {
+      await deferredInstallPrompt.userChoice;
+    } catch (_) {
+      /* ignore cancelled prompt */
+    }
+    deferredInstallPrompt = null;
+    btn.remove();
+  });
+  nav.appendChild(btn);
+});

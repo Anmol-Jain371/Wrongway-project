@@ -121,3 +121,16 @@ def brief_page() -> FileResponse:
 def sensor_page() -> FileResponse:
     """Hands-free edge sensor fusion and trajectory replay console."""
     return _page("sensor.html")
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker() -> FileResponse:
+    """Serve the PWA service worker at root scope `/`."""
+    return FileResponse(
+        STATIC_DIR / "sw.js",
+        media_type="application/javascript",
+        headers={
+            "Cache-Control": "no-cache, must-revalidate",
+            "Service-Worker-Allowed": "/",
+        },
+    )
