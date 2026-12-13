@@ -3,81 +3,36 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f7f5f1" />
+  <meta name="theme-color" content="#0d1818" />
   <title>WRONGWAY · Voice-first road-safety reporting for India</title>
   <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/static/img/icon-192.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
   <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/landing.css" />
 </head>
-<body>
-  <header class="masthead">
-    <div class="masthead-in">
-      <a class="brand" href="/"><span class="brand-mark">W</span><span class="brand-word">WRONGWAY</span></a>
-      <span class="brand-meta">Civic road-safety reporting · India</span>
-      <nav class="nav-links" aria-label="Primary">
-        <a data-nav href="/">Overview</a>
-        <a data-nav href="/dashboard">Intelligence</a>
-        <a data-nav href="/history">History</a>
-        <a data-nav href="/sensor">Edge Sensor</a>
-        <a class="nav-report" href="/report">Report an incident</a>
-      </nav>
-    </div>
+<body class="road-home">
+  <header class="road-header">
+    <a class="road-brand" href="/" aria-label="Wrongway home"><i aria-hidden="true">↗</i> WRONGWAY</a>
+    <nav class="road-nav nav-links" aria-label="Primary">
+      <a data-nav href="/" aria-current="page">Overview</a><a data-nav href="/dashboard">Map</a>
+      <a data-nav href="/history">History</a><a data-nav href="/sensor">Sensor</a>
+    </nav>
+    <a class="road-report" href="/report">Report ↗</a>
   </header>
-
-  <div class="notice-bar">
-    <div class="notice-in">
-      <b>Safety</b>
-      <span>Report only after stopping safely, or ask a passenger to report. Never use this while driving.</span>
-    </div>
-  </div>
-
-  <section class="home-hero">
-    <div class="home-hero-media" aria-hidden="true"></div>
-    <svg class="journey-art" viewBox="0 0 700 360" aria-hidden="true">
-      <path d="M-40 310C140 300 115 90 330 132S560 282 750 65" fill="none" stroke="#f9e8bd" stroke-width="110"/>
-      <path d="M-40 310C140 300 115 90 330 132S560 282 750 65" fill="none" stroke="#293d3c" stroke-width="88"/>
-      <path d="M-40 310C140 300 115 90 330 132S560 282 750 65" fill="none" stroke="#f9e8bd" stroke-width="3" stroke-dasharray="18 18"/>
-      <g transform="translate(320 115) rotate(13)"><rect x="-23" y="-11" width="46" height="22" rx="8" fill="#ff6538"/><rect x="-8" y="-8" width="15" height="16" rx="3" fill="#bde6d9"/><path d="M-18 -13v4M15 -13v4M-18 9v4M15 9v4" stroke="#1e302e" stroke-width="5"/></g>
-      <g transform="translate(500 215)"><circle r="29" fill="#ff6538"/><path d="M0 -13v16M0 11v1" stroke="white" stroke-width="5" stroke-linecap="round"/></g>
-      <g fill="#2c705d"><circle cx="108" cy="95" r="30"/><circle cx="575" cy="75" r="37"/><circle cx="618" cy="300" r="28"/></g>
-      <g fill="#f7c96b"><circle cx="170" cy="215" r="7"/><circle cx="405" cy="50" r="6"/><circle cx="640" cy="170" r="8"/></g>
-      <g transform="translate(60 155)"><path d="M0 30 42 7 84 30 42 54Z" fill="#9bcdb0"/><path d="M16 27v-24l25-14 27 14v24L41 42Z" fill="#f8efe0"/><path d="M16 3 41-12 68 3 41 18Z" fill="#e56a49"/><path d="M38 22v17m-11-20v8m24-8v8" stroke="#679d96" stroke-width="5"/></g>
-      <g transform="translate(540 245)"><path d="M0 30 44 6 88 30 44 54Z" fill="#9bcdb0"/><path d="M20 28V-8l24-13 24 13v36L44 42Z" fill="#e9f4e9"/><path d="M20-8 44-22 68-8 44 6Z" fill="#5f9e9e"/><path d="M32 6v6m20-6v6M32 19v6m20-6v6" stroke="#6fa8a4" stroke-width="5"/></g>
-      <g fill="#285d4a"><path d="M190 72l-14 34h28zM210 79l-11 27h22zM452 272l-14 36h28z"/></g>
-    </svg>
-    <div class="home-hero-in">
-      <div class="home-hero-copy">
-        <p class="kicker">A safer road starts with you</p>
-        <h1>See it.<br /><em>Say it.</em><br />Make it count.</h1>
-        <p class="home-hero-lede">
-          Turn a road incident into a signal others can see.
-        </p>
-        <ul class="home-hero-meta">
-          <li>No account</li>
-          <li>Installable PWA</li>
-          <li>Audio never stored</li>
-        </ul>
+  <section class="night-hero" aria-labelledby="night-title">
+    <div class="night-inner">
+      <div class="night-copy">
+        <h1 id="night-title">Wrong way<span>.</span><br><em>Speak up.</em></h1>
+        <p>Seen a vehicle driving against traffic? Report it once you’re safely stopped, or ask a passenger.</p>
+        <a class="night-map" href="/dashboard">Explore the incident map ↗</a>
       </div>
-
-      <div class="home-start">
-        <div class="home-start-head">
-          <span>Your voice matters</span>
-          <span>01 / START</span>
-        </div>
-        <a class="mic-launch" id="start-report" href="/report">
-          <span class="mic-glyph" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="9" y="3" width="6" height="11" rx="3"></rect>
-              <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"></path>
-            </svg>
-          </span>
-          <span class="mic-launch-label">Speak a report</span>
-          <span class="mic-launch-meta">Speak or type · Review before sending</span>
+      <div class="night-console">
+        <a class="night-launch" id="start-report" href="/report">
+          <span class="night-orb" aria-hidden="true"><b></b></span>
+          <strong>Speak a report ↗</strong><small>Review before sending</small>
         </a>
-
-        <div class="field">
-          <label for="language">Spoken language</label>
+        <label class="night-language" for="language">Spoken language
           <select id="language">
             <option value="en-IN">English · en-IN</option>
             <option value="kn-IN">Kannada</option>
@@ -86,22 +41,18 @@
             <option value="te-IN">Telugu</option>
             <option value="mr-IN">Marathi</option>
           </select>
-          <p class="hint">Review your words before submitting. Typing works too.</p>
-        </div>
+        </label>
       </div>
     </div>
-    <p class="home-hero-credit">Made for safer journeys · India</p>
+    <a class="night-scroll" href="#journey">↓ &nbsp; How reporting works</a>
   </section>
-
-  <section class="journey" aria-label="How WRONGWAY works">
-    <div class="journey-heading"><p class="kicker">A journey worth sharing</p><h2>One voice.<br /><em>A safer road.</em></h2><p>Scroll to see how your report makes a difference ↓</p></div>
-    <div class="journey-road" aria-hidden="true"><svg viewBox="0 0 300 900" preserveAspectRatio="none"><path d="M150 -20 C150 130 40 180 70 290 S260 400 225 510 S80 620 110 740 S150 850 150 920" fill="none" stroke="#344443" stroke-width="72"/><path d="M150 -20 C150 130 40 180 70 290 S260 400 225 510 S80 620 110 740 S150 850 150 920" fill="none" stroke="#f8f4e7" stroke-width="3" stroke-dasharray="14 14"/></svg><span class="journey-car">➤</span></div>
-    <div class="journey-stops">
-      <article class="journey-stop"><span class="journey-number">01</span><div><span class="journey-icon" aria-hidden="true">◉</span><h3>Spot it.</h3><p>See a road hazard? Stop safely first.</p></div></article>
-      <article class="journey-stop"><span class="journey-number">02</span><div><span class="journey-icon" aria-hidden="true">〰</span><h3>Say it.</h3><p>Speak in your language. Review before you send.</p></div></article>
-      <article class="journey-stop"><span class="journey-number">03</span><div><span class="journey-icon" aria-hidden="true">⌖</span><h3>See the signal.</h3><p>Reports help reveal recurring locations.</p><a href="/dashboard">Explore the map ↗</a></div></article>
-      <article class="journey-stop"><span class="journey-number">04</span><div><span class="journey-icon" aria-hidden="true">↗</span><h3>Stay aware.</h3><p>Explore nearby warnings and sensor demonstrations.</p><a href="/sensor">Explore Rider Shield ↗</a></div></article>
-    </div>
+  <section id="journey" class="road-guide">
+    <h2>From voice to <em>map.</em></h2>
+    <ol>
+      <li><h3>Speak</h3><p>Describe the vehicle, the road and what you saw.</p></li>
+      <li><h3>Review</h3><p>Check the transcript and pin before you submit.</p></li>
+      <li><h3>Follow the report</h3><p>See where others reported trouble on the same stretch.</p></li>
+    </ol>
   </section>
   <main class="shell">
     <section class="home-figures" aria-label="Saved report totals">
@@ -133,35 +84,6 @@
         </ul>
       </section>
 
-      <section class="home-block" aria-labelledby="steps-title">
-        <div class="home-block-head">
-          <h2 id="steps-title">How a report is made</h2>
-          <span>No account · works offline</span>
-        </div>
-        <ol class="home-steps">
-          <li>
-            <span class="step-n">01</span>
-            <div>
-              <h3>Speak</h3>
-              <p>Tell us what you saw.</p>
-            </div>
-          </li>
-          <li>
-            <span class="step-n">02</span>
-            <div>
-              <h3>Confirm</h3>
-              <p>Check the details and location.</p>
-            </div>
-          </li>
-          <li>
-            <span class="step-n">03</span>
-            <div>
-              <h3>Corroborate</h3>
-              <p>Other witnesses can add confidence.</p>
-            </div>
-          </li>
-        </ol>
-      </section>
     </div>
 
     <section class="home-trust" aria-label="What WRONGWAY does not do">

@@ -69,12 +69,11 @@ async function loadHome() {
 loadHome();
 
 if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  const stops = document.querySelectorAll(".journey-stop");
-  document.documentElement.classList.add("js-journey");
+  const stops = document.querySelectorAll(".road-guide li");
   const observer = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       if (entry.isIntersecting) {
-        entry.target.classList.add("is-visible");
+        entry.target.classList.add("revealed");
         observer.unobserve(entry.target);
       }
     });
