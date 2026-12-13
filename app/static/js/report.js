@@ -229,6 +229,10 @@ fetch("/api/health")
   .then((h) => {
     if (h && h.asr_configured) {
       state.asrConfigured = true;
+      if (recorder) recorder.setServerAsr(true);
+      if (state.lang === "en-IN") {
+        $("lang-note").textContent = "English audio is transcribed after you stop recording. Check the wording before continuing.";
+      }
       const btn = $("btn-server-transcribe");
       if (btn && state.lastAudioBlob) btn.hidden = false;
     }
@@ -332,7 +336,12 @@ recorder = new VoiceRecorder({
     if (status === "starting") setMicStatus("Opening the microphone… allow the permission prompt.", true);
     if (status === "listening") setMicStatus("Listening — speak, then press stop.", true);
     if (status === "audio-only") {
-      setMicStatus("Recording audio draft — speak, then press stop to transcribe.", true);
+      setMicStatus(
+        state.asrConfigured
+          ? "Recording your voice — press stop for English transcription."
+          : "Recording audio draft — speak, then press stop to transcribe.",
+        true
+      );
     }
     if (status === "meter-only") {
       setMicStatus("Microphone live. This browser cannot transcribe — type the report.", false);

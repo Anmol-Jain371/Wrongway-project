@@ -61,6 +61,7 @@ class VoiceRecorder {
     this.onError = onError;
     this.onLevel = onLevel || (() => {});
     this.onAudio = onAudio || (() => {});
+    this.preferServerAsr = false;
     this.recognition = null;
     this.stream = null;
     this.mediaRecorder = null;
@@ -82,6 +83,10 @@ class VoiceRecorder {
   setLanguage(lang) {
     this.lang = lang;
     if (this.recognition) this.recognition.lang = lang;
+  }
+
+  setServerAsr(enabled) {
+    this.preferServerAsr = Boolean(enabled);
   }
 
   /* ---------- microphone ---------- */
@@ -243,6 +248,22 @@ class VoiceRecorder {
     // user already pressed stop. Never start recording behind their back.
     if (!this.starting) {
       this.stopMeter();
+      return false;
+    }
+
+    // Do not open Web Speech alongside MediaRecorder when server ASR is
+    // available. Competing browser and server transcripts create confusing,
+    // often incorrect drafts; capture once and transcribe that clip on stop.
+    if (this.preferServerAsr) {
+      this.starting = false;
+      if (this.mediaRecorder) {
+        this.active = true;
+        this.onState("audio-only");
+        return true;
+      }
+      this.onError("Audio recording is unavailable in this browser. Type the report instead.");
+      this.stopMeter();
+      this.onState("blocked");
       return false;
     }
 
