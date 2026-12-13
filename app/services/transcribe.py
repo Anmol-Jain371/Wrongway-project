@@ -36,7 +36,7 @@ def _resolve_provider() -> tuple[str, str, str, str] | None:
             "groq_whisper",
             "https://api.groq.com/openai/v1/audio/transcriptions",
             groq_key,
-            custom_model or "whisper-large-v3-turbo",
+            custom_model or "whisper-large-v3",
         )
     if openai_key:
         return (
@@ -131,6 +131,10 @@ def transcribe_audio(
         )
     if provider_name in {"groq_whisper", "openai_whisper"}:
         form_data["response_format"] = "verbose_json"
+    if provider_name == "groq_whisper":
+        # Accuracy matters more than the small latency saving for a reviewed
+        # incident report. Groq recommends temperature 0 for transcription.
+        form_data["temperature"] = "0"
     files = {"file": (filename or "voice.webm", audio_bytes, content_type or "audio/webm")}
 
     try:
