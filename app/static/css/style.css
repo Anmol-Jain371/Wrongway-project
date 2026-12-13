@@ -3077,3 +3077,4 @@ tbody td small {
     min-width: 0;
   }
 }
+.mini-btn.is-active { background: var(--accent, #256d58); color: #fff; }

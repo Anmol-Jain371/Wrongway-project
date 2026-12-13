@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import uuid
+from functools import lru_cache
 from datetime import datetime, timezone
+import httpx
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, Query, UploadFile
 
@@ -75,7 +78,42 @@ def extract_preview(payload: ExtractIn) -> ExtractionOut:
     reading["anchor"] = road_topology.find_corridor_anchor(
         f"{reading.get('location_label') or ''} {payload.text}".strip()
     )
+    if reading["anchor"] is None and reading.get("location_label") and not os.getenv("PYTEST_CURRENT_TEST"):
+        reading["anchor"] = geocode_india_place(reading["location_label"])
     return ExtractionOut(**reading)
+
+
+@lru_cache(maxsize=256)
+def geocode_india_place(query: str) -> dict | None:
+    """Best-effort preview only; a geocoded area is never treated as a road match."""
+    query = query.strip()[:120]
+    if not query:
+        return None
+    try:
+        key = os.getenv("GOOGLE_MAPS_API_KEY")
+        if key:
+            response = httpx.get("https://maps.googleapis.com/maps/api/geocode/json",
+                                 params={"address": query, "components": "country:IN", "key": key}, timeout=1.8)
+            response.raise_for_status()
+            results = response.json().get("results", [])
+            if not results:
+                return None
+            loc = results[0]["geometry"]["location"]
+            lat, lng = float(loc["lat"]), float(loc["lng"])
+        else:
+            response = httpx.get("https://nominatim.openstreetmap.org/search",
+                                 params={"q": query, "countrycodes": "in", "format": "json", "limit": 1},
+                                 headers={"User-Agent": "wrongway-civic-app/2.0"}, timeout=1.8)
+            response.raise_for_status()
+            results = response.json()
+            if not results:
+                return None
+            lat, lng = float(results[0]["lat"]), float(results[0]["lon"])
+        if not (6 <= lat <= 38 and 68 <= lng <= 98):
+            return None
+        return {"lat": lat, "lng": lng, "corridor": query, "road_name": query, "segment_id": "GEO-IN"}
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, IndexError):
+        return None
 
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB in-memory cap; raw audio is never saved on disk.

@@ -174,6 +174,9 @@ function renderStats(summary) {
    real geographic circle from zoom 15 where 150 m is legible. The ring is
    schematic; the popup always prints the true radius. */
 let hotspotData = [];
+let voiceSummary = null;
+let voiceMapData = null;
+let voiceCorridors = null;
 
 function drawHotspotShapes() {
   hotspotLayer.clearLayers();
@@ -907,6 +910,9 @@ async function load() {
         api(withSrc("/api/analytics/patrol-route")),
         api(withSrc("/api/analytics/matrix")),
       ]);
+    voiceSummary = summary;
+    voiceMapData = mapData;
+    voiceCorridors = corridors;
 
     renderStats(summary);
     renderHotspots({ hotspots: mapData.hotspots });
@@ -949,6 +955,95 @@ async function load() {
     note.className = "error";
   }
 }
+
+const dashVoiceButton = document.getElementById("btn-dash-voice");
+const dashVoiceReply = document.getElementById("dash-voice-reply");
+let dashRecorder = null;
+let dashTranscript = "";
+
+function dashSay(message) {
+  dashVoiceReply.textContent = message;
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = "en-IN";
+  window.speechSynthesis.speak(utterance);
+}
+
+async function askWrongway(raw) {
+  const command = raw.trim().toLowerCase();
+  if (!command) return dashSay("I did not hear a command. Please try again.");
+  const source = document.getElementById("filter-source");
+  if (/\b(live|citizen)\b/.test(command)) {
+    source.value = "citizen";
+    await load();
+    return dashSay(`${voiceSummary?.citizen_total ?? voiceSummary?.total ?? 0} citizen reports are shown.`);
+  }
+  if (/\b(all|reset)\b/.test(command)) {
+    document.getElementById("filter-status").value = "all";
+    document.getElementById("filter-category").value = "all";
+    source.value = "all";
+    document.getElementById("hour-lens").value = "24";
+    hourWindow = null;
+    await load();
+    applyHourLens();
+    return dashSay(`Showing all ${voiceSummary?.total ?? 0} reports, including labelled samples.`);
+  }
+  const top = voiceCorridors?.corridors?.[0];
+  if (/\b(evening|night|morning)\b/.test(command)) {
+    hourWindow = /night/.test(command) ? 21 : /evening/.test(command) ? 18 : 8;
+    document.getElementById("hour-lens").value = String(hourWindow);
+    applyHourLens();
+    return dashSay(`Showing ${activePoints().length} reports in the ${/night/.test(command) ? "night" : /evening/.test(command) ? "evening" : "morning"} window.`);
+  }
+  if (/\bbrief\b/.test(command)) {
+    if (!top) return dashSay("No named corridor has reports yet.");
+    window.open(`/brief?label=${encodeURIComponent(top.label)}`, "_blank", "noopener");
+    return dashSay(`Opening the brief for ${top.label}.`);
+  }
+  if (/\b(worst|top|hotspot)\b/.test(command)) {
+    if (!top) return dashSay("No named corridor has reports yet.");
+    if (top.lat != null && top.lng != null) map.setView([top.lat, top.lng], 16);
+    return dashSay(`Top corridor is ${top.label} with ${top.count} reports.`);
+  }
+  const named = voiceCorridors?.corridors?.find((item) => command.includes(item.label.toLowerCase()) ||
+    item.label.toLowerCase().includes(command.replace(/^(show|find|where is)\s+/, "")));
+  const report = voiceMapData?.reports?.find((item) =>
+    (item.location_label || "").toLowerCase().includes(command.replace(/^(show|find|where is)\s+/, "")));
+  if (named || report) {
+    const place = named || report;
+    map.setView([place.lat, place.lng], 15);
+    return dashSay(`${named ? `${named.label}: ${named.count} reports` : `Showing ${report.location_label}`}.`);
+  }
+  dashSay("I could not find that command or place in the loaded reports.");
+}
+
+dashRecorder = new VoiceRecorder({
+  lang: "en-IN",
+  onTranscript: (value, interim) => {
+    dashTranscript = value;
+    dashVoiceReply.textContent = interim ? `Heard: ${value}` : `Searching: ${value}`;
+    if (!interim && value.trim()) { dashRecorder.stop(); askWrongway(value); }
+  },
+  onState: (value) => dashVoiceButton.setAttribute("aria-pressed", String(value === "listening" || value === "audio-only")),
+  onError: (message) => { dashVoiceReply.textContent = message; },
+  onAudio: async (_url, blob) => {
+    if (dashTranscript.trim() || !blob || !navigator.onLine) return;
+    try {
+      const form = new FormData();
+      form.append("file", blob, `voice.${blob.type.includes("mp4") ? "m4a" : "webm"}`);
+      form.append("language", "en-IN");
+      const response = await fetch("/api/transcribe", { method: "POST", body: form });
+      if (response.ok) { const result = await response.json(); if (result.text) askWrongway(result.text); }
+    } catch (_) { dashVoiceReply.textContent = "Voice service unavailable. Try again."; }
+  },
+});
+dashVoiceButton.addEventListener("click", () => {
+  if (dashRecorder.active || dashRecorder.starting) return dashRecorder.stop();
+  dashTranscript = "";
+  dashVoiceReply.textContent = "Listening…";
+  dashRecorder.start();
+});
 
 document.getElementById("filter-status").addEventListener("change", load);
 document.getElementById("filter-category").addEventListener("change", load);

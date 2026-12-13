@@ -31,6 +31,62 @@ const state = {
 };
 
 let recorder = null;
+let copilotActive = false;
+let copilotBusy = false;
+
+function speakReply(message) {
+  const status = $("copilot-status");
+  if (status) status.textContent = message;
+  if (!copilotActive || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = state.lang;
+  window.speechSynthesis.speak(utterance);
+}
+
+$("btn-copilot").addEventListener("click", (event) => {
+  copilotActive = !copilotActive;
+  event.currentTarget.classList.toggle("is-active", copilotActive);
+  event.currentTarget.setAttribute("aria-pressed", String(copilotActive));
+  if (!copilotActive && window.speechSynthesis) window.speechSynthesis.cancel();
+  $("copilot-status").textContent = copilotActive ? "Listening for a report and a final command." : "Hands-free mode is off.";
+});
+
+async function handleCopilotTranscript(text) {
+  if (!copilotActive || copilotBusy) return false;
+  const match = text.trim().match(/(?:^|[\s,.!?])(?:(bhej do|kar do|submit|confirm|send)|(cancel|stop|reset|ruko))[\s,.!?]*$/i);
+  if (!match) return false;
+  copilotBusy = true;
+  try {
+    const clean = text.slice(0, match.index).trim().replace(/[,.!?]+$/, "");
+    if (recorder && (recorder.active || recorder.starting)) recorder.stop();
+    if (match[2]) {
+      syncTranscript("");
+      state.lat = state.lng = null;
+      state.spokenAnchor = null;
+      showStep(1);
+      speakReply("Draft cleared.");
+      return true;
+    }
+    if (clean) syncTranscript(clean);
+    if (!state.description.trim()) {
+      speakReply("Describe the incident first.");
+      return true;
+    }
+    showStep(2);
+    await suggestReading(false);
+    if (state.lat === null || state.lng === null) {
+      speakReply("Pick a location or name a road first.");
+      return true;
+    }
+    showStep(3);
+    speakReply("Submitting the report now.");
+    $("btn-submit").click();
+    return true;
+  } finally {
+    copilotBusy = false;
+  }
+}
 
 /* Mirrors the recorder's real state in the header chip. Nothing here is
    timed or simulated: a state only appears when voice.js reports it. */
@@ -146,7 +202,7 @@ async function tryServerTranscribe(blob, forceReplace = false) {
     const data = await res.json();
     if (data.supported && data.text) {
       state.inputChannel = "server_asr";
-      syncTranscript(data.text);
+      if (!(copilotActive && await handleCopilotTranscript(data.text))) syncTranscript(data.text);
       setMicStatus("Transcribed via server ASR. Review and edit below.", false);
     } else if (data.supported && !state.description.trim()) {
       setMicStatus(
@@ -192,9 +248,15 @@ recorder = new VoiceRecorder({
       tryServerTranscribe(blob, false);
     }
   },
-  onTranscript: (text) => {
+  onTranscript: (text, interim) => {
     if (text.trim()) state.inputChannel = "web_speech";
-    syncTranscript(text);
+    if (copilotActive && interim) {
+      // Keep the reviewed draft while a separate spoken command is still partial.
+    } else if (copilotActive && /(?:submit|confirm|send|bhej do|kar do|cancel|stop|reset|ruko)[\s,.!?]*$/i.test(text)) {
+      handleCopilotTranscript(text);
+    } else {
+      syncTranscript(text);
+    }
     if (text.trim()) setMicStatus("Transcribing — speak naturally, then press stop.", true);
   },
   onState: (status) => {
@@ -243,7 +305,7 @@ $("mic-btn").addEventListener("click", () => {
   lastVoiceError = "";
   state.lastAudioBlob = null;
   if (serverTranscribeBtn) serverTranscribeBtn.hidden = true;
-  if (state.description.trim()) syncTranscript("");
+  if (state.description.trim() && !copilotActive) syncTranscript("");
   const wrap = $("audio-draft-wrap");
   if (wrap) wrap.hidden = true;
   $("error-1").textContent = "";
@@ -350,7 +412,7 @@ async function suggestReading(force) {
     if (
       state.spokenAnchor &&
       !state.manualTouched &&
-      state.source !== "gps" &&
+      (state.lat === null || state.source !== "gps") &&
       state.map
     ) {
       state.map.setView([state.spokenAnchor.lat, state.spokenAnchor.lng], 16);
@@ -361,6 +423,9 @@ async function suggestReading(force) {
     $("read-note").textContent =
       `Rule-based reading (not AI inference): ${reading.category_label}, ` +
       `${vehiclesLabel(reading.vehicles)}. Edit anything that is wrong.`;
+    if (copilotActive && !copilotBusy) {
+      speakReply(`Got it: ${reading.category_label}, ${vehiclesLabel(reading.vehicles)}${state.locationLabel ? `, near ${state.locationLabel}` : ""}. Say submit to log or cancel.`);
+    }
   } catch (error) {
     $("read-note").textContent = `Could not read the text automatically: ${error.message}`;
   }

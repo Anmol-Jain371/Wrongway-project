@@ -8,6 +8,40 @@ from app import database
 from app.services import road_topology
 
 
+def test_locality_anchor_for_unscripted_report():
+    anchor = road_topology.find_corridor_anchor("White Creta ulta near Koramangala")
+    assert anchor is not None
+    assert anchor["segment_id"] == "LOCALITY-IN"
+    assert 12.9 < anchor["lat"] < 13.0
+
+
+def test_geocode_fallback_and_timeout(monkeypatch):
+    from app.routes.reports import geocode_india_place
+    import httpx
+
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    geocode_india_place.cache_clear()
+
+    class GoodResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return [{"lat": "12.9352", "lon": "77.6245"}]
+
+    monkeypatch.setattr(httpx, "get", lambda *args, **kwargs: GoodResponse())
+    anchor = geocode_india_place("Some Bengaluru place")
+    assert anchor is not None and anchor["segment_id"] == "GEO-IN"
+    geocode_india_place.cache_clear()
+
+    def timeout(*args, **kwargs):
+        raise httpx.TimeoutException("slow geocoder")
+
+    monkeypatch.setattr(httpx, "get", timeout)
+    assert geocode_india_place("Unknown place") is None
+    geocode_india_place.cache_clear()
+
+
 def test_osm_topology_loaded_and_indexed(client):
     summary = road_topology.topology_summary()
     assert road_topology.OSM_WAYS_COUNT == 280

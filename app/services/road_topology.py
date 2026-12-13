@@ -500,6 +500,29 @@ def topology_summary(rows: list[dict] | None = None) -> dict:
     }
 
 
+LOCALITY_ANCHORS = {
+    "koramangala": (12.9352, 77.6245, "Bengaluru"),
+    "indiranagar": (12.9784, 77.6408, "Bengaluru"),
+    "hsr layout": (12.9116, 77.6389, "Bengaluru"),
+    "btm layout": (12.9166, 77.6101, "Bengaluru"),
+    "jayanagar": (12.9250, 77.5938, "Bengaluru"),
+    "whitefield": (12.9698, 77.7500, "Bengaluru"),
+    "mg road": (12.9756, 77.6066, "Bengaluru"),
+    "hebbal": (13.0358, 77.5970, "Bengaluru"),
+    "yelahanka": (13.1007, 77.5963, "Bengaluru"),
+    "bandra": (19.0596, 72.8295, "Mumbai"),
+    "andheri": (19.1136, 72.8697, "Mumbai"),
+    "dadar": (19.0178, 72.8478, "Mumbai"),
+    "gachibowli": (17.4401, 78.3489, "Hyderabad"),
+    "madhapur": (17.4483, 78.3915, "Hyderabad"),
+    "jubilee hills": (17.4326, 78.4071, "Hyderabad"),
+    "cyber hub": (28.4948, 77.0887, "Gurugram"),
+    "noida sector 18": (28.5708, 77.3261, "Noida"),
+    "anna nagar": (13.0850, 80.2101, "Chennai"),
+    "t nagar": (13.0418, 80.2341, "Chennai"),
+}
+
+
 def find_corridor_anchor(text: str | None) -> dict | None:
     """Resolve a spoken corridor/road hint to a map anchor (lat, lng) across India."""
     if not text or not text.strip():
@@ -544,6 +567,13 @@ def find_corridor_anchor(text: str | None) -> dict | None:
                         "segment_id": f"OSM-{way['id']}",
                     },
                 )
+    if best is None:
+        import re
+        for name, (lat, lng, city) in LOCALITY_ANCHORS.items():
+            if re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", norm):
+                best = (len(name), {"lat": lat, "lng": lng, "corridor": f"{name.title()}, {city}",
+                                    "road_name": name.title(), "segment_id": "LOCALITY-IN"})
+                break
     return best[1] if best else None
 
 
@@ -552,6 +582,7 @@ __all__ = [
     "OSM_WAYS_COUNT",
     "RoadSegment",
     "SEGMENTS",
+    "LOCALITY_ANCHORS",
     "angular_delta_deg",
     "compass_label",
     "find_corridor_anchor",

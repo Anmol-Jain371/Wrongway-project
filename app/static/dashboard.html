@@ -90,6 +90,8 @@
       <a class="btn" id="btn-export-geojson" href="/api/analytics/export.geojson">Export GeoJSON</a>
       <a class="btn" id="btn-export-csv" href="/api/analytics/export.csv">Export CSV</a>
       <button class="btn btn-accent" id="btn-judge-qr" type="button">Live Judge QR</button>
+      <button class="btn" id="btn-dash-voice" type="button" aria-pressed="false">Ask Wrongway</button>
+      <span class="hint" id="dash-voice-reply" aria-live="polite">Ask about live reports, hotspots or a place.</span>
     </div>
 
     <div class="live-pulse" id="live-pulse" hidden aria-label="Latest incoming reports"></div>
@@ -300,6 +302,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/static/js/basemap.js"></script>
   <script src="/static/js/common.js"></script>
+  <script src="/static/js/voice.js"></script>
   <script src="/static/js/dashboard.js"></script>
 </body>
 </html>
