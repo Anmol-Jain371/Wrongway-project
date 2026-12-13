@@ -12,8 +12,9 @@
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/static/css/style.css" />
   <link rel="stylesheet" href="/static/css/landing.css" />
+  <link rel="stylesheet" href="/static/css/report-experience.css" />
 </head>
-<body class="road-interior">
+<body class="road-interior report-experience">
   <header class="road-header">
     <a class="road-brand" href="/" aria-label="Wrongway home"><i aria-hidden="true">↗</i> WRONGWAY</a>
     <nav class="road-nav nav-links" aria-label="Primary">
@@ -32,9 +33,9 @@
 
   <main class="shell shell--narrow">
     <div class="flow-head">
-      <p class="kicker">New report</p>
-      <h1>Report an incident</h1>
-      <p>Speak freely. You review and correct everything before it is saved.</p>
+      <p class="kicker">Your road report</p>
+      <h1>Give the road<br />a voice<span class="signal-dot">.</span></h1>
+      <p>Speak what happened. Check every detail before you send.</p>
     </div>
 
     <ol class="step-rail" aria-label="Report progress">
@@ -49,6 +50,7 @@
       <div class="record">
         <div class="record-stage">
           <span class="rec-chip" id="rec-chip" data-state="ready">Ready to record</span>
+          <p class="record-prompt">Tap to tell us<br /><em>what you saw.</em></p>
           <button class="mic" id="mic-btn" type="button" aria-label="Start or stop recording">
             <span id="mic-icon" class="mic-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -61,7 +63,7 @@
           <div class="wave" id="wave" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
           </div>
-          <div class="wave-caption">Microphone level</div>
+          <div class="wave-caption">Voice level</div>
           <p class="mic-status" id="mic-status" aria-live="polite">
             Press the microphone and describe what you saw.
           </p>
@@ -89,7 +91,7 @@
               <option value="mr-IN">मराठी · mr-IN</option>
             </select>
             <p class="hint" id="lang-note" style="margin-top: 6px;">
-              Recognition quality depends on the browser's speech service. You can always edit the text.
+            Your transcript is always editable.
             </p>
           </div>
 
@@ -99,7 +101,7 @@
             <label for="transcript">Transcript — editable</label>
             <textarea id="transcript" placeholder="Example: There are two bikes coming from the wrong side near the main junction."></textarea>
             <p class="hint" style="margin-top: 6px;">
-              Nothing is submitted yet. If the microphone is denied or noisy, type here instead.
+              Check the wording before continuing.
             </p>
           </div>
 
