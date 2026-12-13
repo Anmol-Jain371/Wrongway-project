@@ -77,20 +77,16 @@ async function corroborateNearbyByVoice() {
   }
   try {
     const nearby = await api(`/api/reports/nearby?lat=${lat}&lng=${lng}&radius_m=500`);
-    const target = (nearby.reports || [])[0];
+    const target = (nearby.nearby || []).find((item) => !item.is_sample && item.distance_m <= 150);
     if (!target) {
       speakReply("No recent report found nearby to confirm.");
       return;
     }
-    const res = await fetch(`/api/reports/${encodeURIComponent(target.public_id)}/witness`, {
+    const result = await api(`/api/reports/${encodeURIComponent(target.public_id)}/witness`, {
       method: "POST",
+      body: JSON.stringify({ voter: voterToken() }),
     });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      speakReply(body.detail || "This device already confirmed that report.");
-      return;
-    }
-    speakReply("Report corroborated by an independent witness.");
+    speakReply(result.already_confirmed ? "You already confirmed this report." : "Your witness confirmation was recorded.");
     checkNearbyReports(lat, lng);
   } catch (error) {
     speakReply(`Could not confirm nearby report: ${error.message}`);

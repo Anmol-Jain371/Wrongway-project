@@ -409,10 +409,10 @@ async function checkShieldProximity(lat, lng, isSimulation = false) {
     const res = await fetch(`/api/reports/nearby?lat=${lat}&lng=${lng}&radius_m=500`);
     if (!res.ok) return;
     const data = await res.json();
-    const candidates = (data.reports || []).filter(
-      (r) => r.category === "wrong_way" || r.status === "corroborated"
+    const candidates = (data.nearby || []).filter(
+      (r) => r.category === "wrong_way" && !r.is_sample
     );
-    const target = candidates[0] || (data.reports || [])[0];
+    const target = candidates.find((r) => r.status === "corroborated") || candidates[0];
     if (!target) {
       setText(
         "shield-status",
@@ -420,16 +420,13 @@ async function checkShieldProximity(lat, lng, isSimulation = false) {
       );
       return;
     }
-    const dist = Math.max(
-      20,
-      Math.round(haversineMeters(lat, lng, target.lat, target.lng) / 10) * 10
-    );
+    const dist = Math.max(20, Math.round(target.distance_m / 10) * 10);
     const place = target.location_label || "this corridor";
     const lead =
       target.status === "corroborated"
         ? "Corroborated wrong-way reports"
         : "Reported wrong-way hazard";
-    const caution = `Caution. ${lead} ahead on ${place}, ${dist} metres.`;
+    const caution = `Caution. ${lead} near ${place}, about ${dist} metres away.`;
     setText("shield-status", `${isSimulation ? "[SIMULATION] " : ""}${caution}`);
     if (!state.shieldAnnounced.has(target.public_id)) {
       state.shieldAnnounced.add(target.public_id);
@@ -475,6 +472,10 @@ function startPassiveShield() {
   state.shieldWatchId = navigator.geolocation.watchPosition(
     (pos) => {
       const { latitude, longitude } = pos.coords;
+      if (pos.coords.accuracy > 100) {
+        setText("shield-status", "Waiting for a more accurate GPS position before warning about nearby reports.");
+        return;
+      }
       drawTrace([{ lat: latitude, lng: longitude }], null);
       const now = Date.now();
       if (now - state.shieldLastCheckAt >= 4500) {
@@ -497,12 +498,16 @@ async function simulateRiderApproach() {
   setText("shield-status", "[SIMULATION] Loading nearest wrong-way corridor for approach demo…");
 
   let target = { lat: 12.9173, lng: 77.6230, location_label: "Silk Board junction" };
+  let demoOnly = true;
   try {
     const res = await fetch("/api/reports?category=wrong_way&limit=5");
     if (res.ok) {
       const data = await res.json();
       const first = (data.reports || [])[0];
-      if (first) target = first;
+      if (first && !first.is_sample && Date.now() - Date.parse(first.created_at) <= 3 * 3600 * 1000) {
+        target = first;
+        demoOnly = false;
+      }
     }
   } catch (_) {
     /* fallback to Silk Board coordinates */
@@ -520,7 +525,17 @@ async function simulateRiderApproach() {
     const pt = steps[idx];
     trace.push(pt);
     drawTrace(trace, null);
-    await checkShieldProximity(pt.lat, pt.lng, true);
+    if (demoOnly) {
+      const metres = Math.round(haversineMeters(pt.lat, pt.lng, target.lat, target.lng));
+      const message = `[SIMULATION] Example wrong-way report near ${target.location_label}, about ${metres} metres away.`;
+      setText("shield-status", message);
+      if (metres <= 500 && !state.shieldAnnounced.has("demo")) {
+        state.shieldAnnounced.add("demo");
+        speakShield(message);
+      }
+    } else {
+      await checkShieldProximity(pt.lat, pt.lng, true);
+    }
     idx += 1;
     if (idx >= steps.length) {
       clearInterval(state.shieldSimTimer);

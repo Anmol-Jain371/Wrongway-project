@@ -974,23 +974,21 @@ async function askWrongway(raw) {
   const command = raw.trim().toLowerCase();
   if (!command) return dashSay("I did not hear a command. Please try again.");
   if (/\b(i saw this too|saw this too|confirm nearby|confirm report|corroborate)\b/.test(command)) {
-    const reports = voiceMapData?.reports || [];
-    if (!reports.length) return dashSay("No recent report found nearby to confirm.");
-    const center = map.getCenter();
-    const target = [...reports].sort(
-      (a, b) =>
-        Math.hypot(a.lat - center.lat, a.lng - center.lng) -
-        Math.hypot(b.lat - center.lat, b.lng - center.lng)
-    )[0];
     try {
-      const res = await fetch(`/api/reports/${encodeURIComponent(target.public_id)}/witness`, {
+      const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true, timeout: 5000, maximumAge: 10000,
+      }));
+      const { latitude, longitude } = position.coords;
+      const nearby = await api(`/api/reports/nearby?lat=${latitude}&lng=${longitude}&radius_m=150`);
+      const target = (nearby.nearby || []).find((item) => !item.is_sample);
+      if (!target) return dashSay("No recent citizen report within 150 metres to confirm.");
+      const result = await api(`/api/reports/${encodeURIComponent(target.public_id)}/witness`, {
         method: "POST",
+        body: JSON.stringify({ voter: voterToken() }),
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) return dashSay(body.detail || "This device already confirmed that report.");
       await load();
-      map.setView([target.lat, target.lng], 16);
-      return dashSay("Report corroborated by an independent witness.");
+      map.setView([latitude, longitude], 16);
+      return dashSay(result.already_confirmed ? "You already confirmed this report." : "Your witness confirmation was recorded.");
     } catch (error) {
       return dashSay(`Could not corroborate report: ${error.message}`);
     }
