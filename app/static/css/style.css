@@ -32,6 +32,8 @@
   --r: 2px;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --shadow-soft: 0 14px 34px rgba(21, 24, 27, 0.08);
+  --shadow-lift: 0 18px 42px rgba(21, 24, 27, 0.14);
 }
 
 *,
@@ -50,6 +52,7 @@ body {
   color: var(--ink);
   font: 400 15px/1.55 var(--sans);
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
 body::before {
@@ -115,6 +118,7 @@ hr {
   position: sticky;
   top: 0;
   z-index: 900;
+  box-shadow: 0 1px 0 rgba(21, 24, 27, 0.04);
 }
 
 .masthead-in {
@@ -175,10 +179,12 @@ hr {
   padding: 7px 0;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
+  transition: color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
 }
 
 .nav-links a:hover {
   color: var(--ink);
+  transform: translateY(-1px);
 }
 
 .nav-links a.active {
@@ -357,18 +363,20 @@ h3 {
   gap: 8px;
   padding: 9px 14px;
   border: 1px solid var(--line-2);
-  border-radius: var(--r);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
   font: 500 13.5px/1.2 var(--sans);
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .btn:hover {
   background: var(--surface-2);
   border-color: var(--ink-2);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(21, 24, 27, 0.08);
 }
 
 .btn:disabled,
@@ -393,12 +401,14 @@ h3 {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+  box-shadow: 0 7px 16px rgba(223, 90, 31, 0.2);
 }
 
 .btn-accent:hover {
   background: var(--accent-2);
   border-color: var(--accent-2);
   color: #fff;
+  box-shadow: 0 10px 22px rgba(223, 90, 31, 0.28);
 }
 
 .btn-accent:disabled,
@@ -724,12 +734,14 @@ textarea::placeholder {
   overflow: hidden;
   border-bottom: 1px solid var(--line-2);
   background: #e9e3d9;
+  animation: heroIn 0.7s ease both;
 }
 
 .home-hero-media {
   position: absolute;
   inset: 0;
   background: url("/static/img/ring-road-dusk.jpg") 76% 54% / cover no-repeat;
+  animation: heroDrift 18s ease-in-out infinite alternate;
 }
 
 .home-hero-media::after {
@@ -840,6 +852,9 @@ textarea::placeholder {
   border: 1px solid var(--line-2);
   border-top: 3px solid var(--accent);
   padding: 17px 17px 15px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-soft);
+  animation: cardIn 0.7s 0.12s ease both;
 }
 
 .home-start-head {
@@ -871,12 +886,16 @@ textarea::placeholder {
   background: var(--accent);
   color: #fff;
   text-decoration: none;
-  border-radius: var(--r);
+  border-radius: 12px;
   text-align: left;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  box-shadow: 0 10px 20px rgba(223, 90, 31, 0.2);
 }
 
 .mic-launch:hover {
   background: var(--accent-2);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 26px rgba(223, 90, 31, 0.28);
 }
 
 .mic-launch .mic-glyph {
@@ -929,6 +948,10 @@ textarea::placeholder {
   border: 1px solid var(--line-2);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: 14px;
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+  animation: cardIn 0.7s 0.22s ease both;
 }
 
 .home-figure {
@@ -1974,8 +1997,23 @@ body.recording .wave span {
   font: 500 10.5px/1 var(--sans);
   letter-spacing: 0.04em;
   padding: 5px 7px;
-  border-radius: var(--r);
+  border-radius: 8px;
   cursor: pointer;
+}
+
+@keyframes heroIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes heroDrift {
+  from { transform: scale(1.01); }
+  to { transform: scale(1.045); }
 }
 
 .mini-btn:hover {
@@ -2703,17 +2741,30 @@ tbody td small {
     margin-left: 0;
     gap: 18px;
     overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     padding-bottom: 0;
   }
+
+  .nav-links::-webkit-scrollbar { display: none; }
 
   .nav-links a {
     padding: 8px 0;
   }
 
   .nav-links .nav-report {
-    margin-left: auto;
+    margin-left: 0;
     padding: 6px 10px;
     margin-bottom: 5px;
+  }
+
+  .home-hero h1 {
+    font-size: clamp(2rem, 10vw, 2.75rem);
+    line-height: 1.03;
+  }
+
+  .notice-in {
+    align-items: flex-start;
   }
 
   .ledger {
