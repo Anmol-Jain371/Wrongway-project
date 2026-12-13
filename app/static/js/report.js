@@ -298,7 +298,13 @@ recorder = new VoiceRecorder({
     if (serverTranscribeBtn) {
       serverTranscribeBtn.hidden = !(state.asrConfigured && state.lastAudioBlob);
     }
-    if (!state.description.trim() && blob && hadSignal) {
+    if (blob && hadSignal && state.asrConfigured) {
+      // Browser Web Speech often returns plausible but incorrect text. When
+      // server ASR is available, let Whisper replace that draft from the
+      // recorded audio instead of using it only when the browser returns empty.
+      const replaceBrowserDraft = state.inputChannel === "web_speech";
+      tryServerTranscribe(blob, replaceBrowserDraft);
+    } else if (!state.description.trim() && blob && hadSignal) {
       tryServerTranscribe(blob, false);
     }
   },
