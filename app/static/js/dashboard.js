@@ -1013,6 +1013,19 @@ document.getElementById("hour-lens").addEventListener("input", (event) => {
   applyHourLens();
 });
 
+const bloomBtn = document.getElementById("btn-bloom");
+if (bloomBtn) {
+  bloomLayer.addTo(map);
+  bloomBtn.setAttribute("aria-pressed", "true");
+  bloomBtn.classList.add("is-active");
+}
+const topoBtn = document.getElementById("btn-topology");
+if (topoBtn) {
+  map.addLayer(topologyLayer);
+  topoBtn.setAttribute("aria-pressed", "true");
+  topoBtn.classList.add("is-active");
+}
+
 load();
 let pollTimer = setInterval(() => {
   if (!document.hidden) load();

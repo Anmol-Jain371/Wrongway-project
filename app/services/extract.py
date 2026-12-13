@@ -31,17 +31,25 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "one-way",
             "opposite direction",
             "opposite side",
+            "opposite way",
+            "opposite lane",
             "against traffic",
             "against one way",
             "wrong route",
             "wrong lane",
+            "wrongly",
             "wrongway",
             "reverse driving",
+            "reverse lane",
+            "contraflow",
+            "contra flow",
             "wrong side barthide",
             "wrong side baruthe",
             "eduru dikku",
             "tappu dikku",
             "ulta aa raha",
+            "ulta",
+            "ulti",
             "ulti disha",
             "galat disha",
             "galat side",
@@ -74,6 +82,9 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "wrong side parking",
             "wrong parking",
             "footpath parking",
+            "parked on footpath",
+            "parked wrongly",
+            "blocking lane",
             "parked in the middle",
             "double parked",
             "ಪಾರ್ಕಿಂಗ್",
@@ -93,7 +104,11 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
             "jump the signal",
             "jumping signal",
             "jump signal",
+            "jumped signal",
+            "signal break",
+            "signal broke",
             "red light",
+            "red signal",
             "signal jump",
             "breaking the signal",
             "running the red light",
@@ -135,12 +150,15 @@ CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
 
 VEHICLE_KEYWORDS: list[tuple[str, list[str]]] = [
     ("two_wheeler", ["bike", "bikes", "motorcycle", "motorcycles", "scooter", "scooters",
-                     "scooty", "activa", "dio", "pulsar", "bullet", "2 wheeler", "2-wheeler",
+                     "scooty", "activa", "dio", "pulsar", "bullet", "splendor", "jupiter", "ktm",
+                     "2 wheeler", "2-wheeler",
                      "two wheeler", "two-wheeler", "two wheelers", "ಬೈಕ್", "ಬೈಕು", "ಸ್ಕೂಟರ್",
                      "गाड़ी", "बाइक", "स्कूटर", "दोपहिया", "मोटरसाइकिल",
                      "பைக்", "இருசக்கர", "ஸ்கூட்டர்", "బైక్", "ద్విచక్ర", "స్కూటర్",
                      "दुचाकी", "बाईक", "स्कूटर"]),
-    ("car", ["car", "cars", "taxi", "cab", "jeep", "suv", "sedan", "ಕಾರ್", "ಕಾರು", "कार", "टैक्सी",
+    ("car", ["car", "cars", "taxi", "cab", "jeep", "suv", "sedan", "creta", "innova", "swift",
+             "fortuner", "scorpio", "thar", "nexon", "baleno", "ertiga", "brezza", "dzire",
+             "wagonr", "seltos", "xuv", "alto", "ಕಾರ್", "ಕಾರು", "कार", "टैक्सी",
              "கார்", "டாக்ஸி", "కారు", "టాక్సీ", "टॅक्सी"]),
     ("auto", ["auto", "autos", "autorickshaw", "rickshaw", "ಆಟೋ", "ಆಟೋ ರಿಕ್ಷಾ", "ऑटो", "रिक्शा",
               "ஆட்டோ", "ఆటో", "ऑटो", "रिक्षा"]),
@@ -150,7 +168,7 @@ VEHICLE_KEYWORDS: list[tuple[str, list[str]]] = [
 ]
 
 _LOCATION_PATTERNS = [
-    re.compile(r"\b(?:near|at|opposite|behind|beside|close to|around)\s+([^.,;!?]{2,60})", re.I),
+    re.compile(r"\b(?:near|at|opposite|behind|beside|close to|around|outside|towards)\s+([^.,;!?]{2,60})", re.I),
 ]
 
 # Postposition-style markers: the place name comes BEFORE the marker.
@@ -163,7 +181,7 @@ _LOCATION_MARKERS = (
 )
 
 _ROMAN_MARKERS = re.compile(
-    r"\b(?:hatira|hathira|pakka|mundhe|ke\s+paas|ke\s+pas|ke\s+samne|kitta|daggara|javal)\b",
+    r"\b(?:hatira|hathira|pakka|mundhe|ke\s+paas|ke\s+pas|ke\s+samne|ke\s+bahar|ke\s+aage|kitta|daggara|javal|pe|par)\b",
     re.I,
 )
 
@@ -254,7 +272,10 @@ _KNOWN_LANDMARKS: tuple[tuple[str, str], ...] = (
     ("pune", "Pune"),
     ("kolkata", "Kolkata"),
     ("electronic city phase 1", "Electronic City Phase 1"),
+    ("electronic city phase one", "Electronic City Phase 1"),
     ("electronic city phase 2", "Electronic City Phase 2"),
+    ("electronic city phase two", "Electronic City Phase 2"),
+    ("scaler campus", "Electronic City Phase 1"),
     ("electronic city", "Electronic City"),
     ("neeladri road", "Neeladri Road"),
     ("neeladri", "Neeladri Road"),

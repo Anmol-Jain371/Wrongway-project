@@ -71,7 +71,11 @@ def _insert(conn, *, public_id: str, created_at: str, description: str, language
 @router.post("/extract", response_model=ExtractionOut)
 def extract_preview(payload: ExtractIn) -> ExtractionOut:
     """Rule-based reading of a transcript, shown as an editable suggestion."""
-    return ExtractionOut(**extract(payload.text, payload.language))
+    reading = extract(payload.text, payload.language)
+    reading["anchor"] = road_topology.find_corridor_anchor(
+        f"{reading.get('location_label') or ''} {payload.text}".strip()
+    )
+    return ExtractionOut(**reading)
 
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB in-memory cap; raw audio is never saved on disk.

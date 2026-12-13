@@ -500,6 +500,53 @@ def topology_summary(rows: list[dict] | None = None) -> dict:
     }
 
 
+def find_corridor_anchor(text: str | None) -> dict | None:
+    """Resolve a spoken corridor/road hint to a map anchor (lat, lng) across India."""
+    if not text or not text.strip():
+        return None
+    norm = " ".join(re_sub for re_sub in text.lower().replace("-", " ").split())
+    best: tuple[int, dict] | None = None
+
+    for seg in SEGMENTS:
+        candidates = (seg.corridor.lower(), seg.road_name.lower())
+        for cand in candidates:
+            tokens = [t for t in cand.replace("(", " ").replace(")", " ").split() if len(t) >= 3]
+            if cand in norm or (len(tokens) >= 2 and all(t in norm for t in tokens[:2])):
+                score = len(cand) + (20 if cand in norm else 0)
+                if best is None or score > best[0]:
+                    best = (
+                        score,
+                        {
+                            "lat": round((seg.start_lat + seg.end_lat) / 2.0, 6),
+                            "lng": round((seg.start_lng + seg.end_lng) / 2.0, 6),
+                            "corridor": seg.corridor,
+                            "road_name": seg.road_name,
+                            "segment_id": seg.segment_id,
+                        },
+                    )
+
+    if best is None and OSM_OVERLAY:
+        for way in OSM_OVERLAY:
+            name = (way.get("name") or "").strip()
+            if len(name) < 5 or name.lower() == "mapped one-way stretch":
+                continue
+            low = name.lower()
+            if low in norm and (best is None or len(low) > best[0]):
+                pts = way["points"]
+                mid = pts[len(pts) // 2]
+                best = (
+                    len(low),
+                    {
+                        "lat": mid[0],
+                        "lng": mid[1],
+                        "corridor": name,
+                        "road_name": name,
+                        "segment_id": f"OSM-{way['id']}",
+                    },
+                )
+    return best[1] if best else None
+
+
 __all__ = [
     "OSM_SEGMENTS",
     "OSM_WAYS_COUNT",
@@ -507,6 +554,7 @@ __all__ = [
     "SEGMENTS",
     "angular_delta_deg",
     "compass_label",
+    "find_corridor_anchor",
     "segment_bearing_deg",
     "snap_to_road",
     "topology_summary",

@@ -24,6 +24,8 @@ const state = {
   inputChannel: "typed",
   asrConfigured: false,
   lastAudioBlob: null,
+  spokenAnchor: null,
+  manualTouched: false,
   map: null,
   marker: null,
 };
@@ -344,6 +346,18 @@ async function suggestReading(force) {
       state.locationAuto = false;
       $("location-label").value = reading.location_label;
     }
+    state.spokenAnchor = reading.anchor || null;
+    if (
+      state.spokenAnchor &&
+      !state.manualTouched &&
+      state.source !== "gps" &&
+      state.map
+    ) {
+      state.map.setView([state.spokenAnchor.lat, state.spokenAnchor.lng], 16);
+      setCoords(state.spokenAnchor.lat, state.spokenAnchor.lng, "manual_pin", null);
+      $("gps-status").textContent =
+        `Centered on ${state.spokenAnchor.corridor} from your text — drag pin or use GPS to refine.`;
+    }
     $("read-note").textContent =
       `Rule-based reading (not AI inference): ${reading.category_label}, ` +
       `${vehiclesLabel(reading.vehicles)}. Edit anything that is wrong.`;
@@ -624,10 +638,12 @@ function ensureMap() {
     }),
   }).addTo(state.map);
   state.marker.on("dragend", () => {
+    state.manualTouched = true;
     const point = state.marker.getLatLng();
     setCoords(point.lat, point.lng, "manual_pin", null);
   });
   state.map.on("click", (event) => {
+    state.manualTouched = true;
     state.marker.setLatLng(event.latlng);
     setCoords(event.latlng.lat, event.latlng.lng, "manual_pin", null);
   });
@@ -643,10 +659,37 @@ function enableManualLocation(message) {
     "Manual mode: drag the marker or click the map. The report will be saved with location source “manual pin”.";
   $("gps-error").hidden = false;
   if (state.lat === null && state.map) {
-    const center = state.map.getCenter();
-    setCoords(center.lat, center.lng, "manual_pin", null);
+    if (state.spokenAnchor) {
+      state.map.setView([state.spokenAnchor.lat, state.spokenAnchor.lng], 16);
+      setCoords(state.spokenAnchor.lat, state.spokenAnchor.lng, "manual_pin", null);
+      $("gps-status").textContent =
+        `Centered on ${state.spokenAnchor.corridor} from your text — drag pin or pick GPS.`;
+    } else {
+      const center = state.map.getCenter();
+      setCoords(center.lat, center.lng, "manual_pin", null);
+    }
   }
 }
+
+document.querySelectorAll(".city-jump").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const lat = Number(btn.getAttribute("data-lat"));
+    const lng = Number(btn.getAttribute("data-lng"));
+    const label = btn.getAttribute("data-label") || "";
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    ensureMap();
+    state.manualTouched = true;
+    state.map.setView([lat, lng], 16);
+    setCoords(lat, lng, "manual_pin", null);
+    if (!state.locationTouched && label) {
+      state.locationLabel = label;
+      state.locationAuto = true;
+      $("location-label").value = label;
+    }
+    $("gps-status").textContent = `Jumped to ${label} — drag pin to adjust.`;
+    $("gps-error").hidden = true;
+  });
+});
 
 function locate() {
   if (!navigator.geolocation) {

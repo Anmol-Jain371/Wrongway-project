@@ -76,6 +76,7 @@ class ExtractionOut(BaseModel):
     vehicles: list[Vehicle]
     location_label: str | None
     method: str = "rule_based"
+    anchor: dict | None = None
 
 
 class TelemetrySampleIn(BaseModel):

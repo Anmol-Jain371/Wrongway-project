@@ -386,3 +386,47 @@ def test_tamper_dry_run_input_channel_and_brief_source_filter(client):
     # Confirm DB chain remained untouched and 100% verified after tamper dry-run.
     chain = client.get("/api/evidence/chain").json()
     assert chain["verified"] is True
+
+
+def test_hinglish_slang_and_corridor_anchor_extraction(client):
+    r_slang = client.post(
+        "/api/extract",
+        json={"text": "Black Creta going ulta outside gate 2", "language": "en-IN"},
+    ).json()
+    assert r_slang["category"] == "wrong_way"
+    assert "car" in r_slang["vehicles"]
+    assert r_slang["location_label"] is not None
+    assert "gate 2" in r_slang["location_label"].lower()
+
+    r_postpos = client.post(
+        "/api/extract",
+        json={"text": "Car on wrong side Silk Board pe", "language": "en-IN"},
+    ).json()
+    assert r_postpos["category"] == "wrong_way"
+    assert "car" in r_postpos["vehicles"]
+    assert r_postpos["anchor"] is not None
+    assert "silk board" in r_postpos["anchor"]["corridor"].lower()
+    assert 12.8 < r_postpos["anchor"]["lat"] < 13.0
+    assert 77.5 < r_postpos["anchor"]["lng"] < 77.7
+
+    r_cp = client.post(
+        "/api/extract",
+        json={"text": "Auto ulta Connaught Place Delhi", "language": "en-IN"},
+    ).json()
+    assert r_cp["category"] == "wrong_way"
+    assert "auto" in r_cp["vehicles"]
+    assert r_cp["anchor"] is not None
+    assert r_cp["anchor"]["segment_id"] == "DEL-CP-CIR"
+    assert 28.5 < r_cp["anchor"]["lat"] < 28.7
+    assert 77.1 < r_cp["anchor"]["lng"] < 77.3
+
+    r_ec = client.post(
+        "/api/extract",
+        json={"text": "Electronic City Phase 1 car opposite lane", "language": "en-IN"},
+    ).json()
+    assert r_ec["category"] == "wrong_way"
+    assert r_ec["anchor"] is not None
+    assert "electronic city" in r_ec["anchor"]["corridor"].lower()
+    assert 12.7 < r_ec["anchor"]["lat"] < 12.95
+    assert 77.55 < r_ec["anchor"]["lng"] < 77.8
+
