@@ -118,6 +118,17 @@ def transcribe_audio(
 
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     form_data = {"model": model, "language": _short_lang(language)}
+    if _short_lang(language) == "en":
+        # Short Indian-English incident phrases are easy for a general ASR
+        # model to hallucinate over. Bias recognition toward the app's domain
+        # while explicitly asking for literal transcription.
+        form_data["prompt"] = (
+            "Transcribe the audio exactly as spoken. It is a short Indian English "
+            "road safety report. Common phrases include wrong way, wrong side, "
+            "two bikes, motorcycle, car, auto, near MG Road, Silk Board, "
+            "Indiranagar, Koramangala, HSR Layout, Hebbal, or Whitefield. "
+            "Do not add words that are not audible."
+        )
     if provider_name in {"groq_whisper", "openai_whisper"}:
         form_data["response_format"] = "verbose_json"
     files = {"file": (filename or "voice.webm", audio_bytes, content_type or "audio/webm")}
