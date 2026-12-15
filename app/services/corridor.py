@@ -16,6 +16,12 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
+# Half-life for temporal decay of a report's weight in the risk score. A report
+# loses half of its weight every HALF_LIFE_HOURS hours, so a stretch that was
+# busy last week does not outrank one that is busy today. Printed, not hidden.
+HALF_LIFE_HOURS = 48.0
+COOLING_HOURS = 24.0
+
 from .timeutil import band_of_iso, parse_iso
 
 # Latin, Devanagari, Kannada, Tamil, Telugu.
@@ -66,10 +72,37 @@ def _recency_bonus(last_seen: str, now: datetime) -> int:
     return 0
 
 
+def _decay_weight(created_at: str, now: datetime, half_life_hours: float = HALF_LIFE_HOURS) -> float:
+    """Exponential decay: a report is worth 1.0 today and 0.5 after one half-life."""
+    try:
+        age_hours = (now - parse_iso(created_at)).total_seconds() / 3600.0
+    except ValueError:
+        return 1.0
+    if age_hours <= 0:
+        return 1.0
+    return round(2.0 ** (-age_hours / half_life_hours), 4)
+
+
+def _is_cooling(last_seen: str, now: datetime, hours: float = COOLING_HOURS) -> bool:
+    """A stretch is cooling when its most recent report is older than the window."""
+    try:
+        return (now - parse_iso(last_seen)) > timedelta(hours=hours)
+    except ValueError:
+        return True
+
+
 def build_corridors(rows: list[dict], limit: int = 5,
                     now: datetime | None = None,
-                    voter_trust: dict[str, float] | None = None) -> list[dict]:
-    """Group report rows by named corridor and rank them by risk score."""
+                    voter_trust: dict[str, float] | None = None,
+                    half_life_hours: float = HALF_LIFE_HOURS) -> list[dict]:
+    """Group report rows by named corridor and rank them by risk score.
+
+    Each report's contribution decays with age (half-life ``half_life_hours``),
+    so a stretch that was busy a month ago does not outrank one that is busy
+    today. A stretch whose newest report is older than ``COOLING_HOURS`` is
+    marked ``cooling``. Reports that disagree on category mark the stretch
+    ``contested``.
+    """
     voter_trust = voter_trust or {}
     now = now or datetime.now(timezone.utc)
     groups: dict[str, list[dict]] = {}
@@ -98,11 +131,27 @@ def build_corridors(rows: list[dict], limit: int = 5,
         night = sum(1 for row in members if band_of_iso(row["created_at"]) == "night")
         night_share = night / count
         last_seen = max(row["created_at"] for row in members)
+        # Distinct ISO weeks a stretch has been reported in: a stretch that
+        # shows up in more than one week is a chronic problem, not a one-off.
+        weeks = set()
+        for row in members:
+            try:
+                weeks.add(parse_iso(row["created_at"]).isocalendar()[:2])
+            except (ValueError, TypeError):
+                continue
+        weeks_active = len(weeks) if weeks else 1
+        weeks_active = len(weeks) if weeks else 1
+        chronic = weeks_active >= 2
         categories: dict[str, int] = {}
         for row in members:
             categories[row["category"]] = categories.get(row["category"], 0) + 1
         top_category, top_category_count = max(categories.items(), key=lambda item: item[1])
-        score = round(count * 10 + weighted_trust * 6 + night_share * 8
+        decay_weight = round(sum(_decay_weight(row["created_at"], now, half_life_hours)
+                                 for row in members), 4)
+        contested = top_category_count < count
+        disagreement = count - top_category_count
+        cooling = _is_cooling(last_seen, now)
+        score = round(decay_weight * 10 + weighted_trust * 6 + night_share * 8
                       + _recency_bonus(last_seen, now), 1)
         corridors.append(
             {
@@ -114,11 +163,21 @@ def build_corridors(rows: list[dict], limit: int = 5,
                 "night_share": round(night_share, 2),
                 "top_category": top_category,
                 "top_category_count": top_category_count,
+                "categories": categories,
+                "contested": contested,
+                "disagreement": disagreement,
                 "last_seen": last_seen,
+                "decay_weight": decay_weight,
+                # Alias kept for callers that expect a generic weight field.
+                "weight": decay_weight,
+                "cooling": cooling,
+                "weeks_active": weeks_active,
+                "chronic": chronic,
                 "risk_score": score,
                 "lat": round(sum(row["lat"] for row in members) / count, 6),
                 "lng": round(sum(row["lng"] for row in members) / count, 6),
                 "report_count": count,
+                "half_life_hours": half_life_hours,
             }
         )
 
@@ -128,4 +187,5 @@ def build_corridors(rows: list[dict], limit: int = 5,
     return corridors[:limit]
 
 
-__all__ = ["build_corridors", "normalise_label", "title_label"]
+__all__ = ["build_corridors", "normalise_label", "title_label",
+           "HALF_LIFE_HOURS", "COOLING_HOURS"]

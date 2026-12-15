@@ -162,8 +162,10 @@ def corridors(
     return {
         "count": len(ranked),
         "corridors": ranked,
-        "method": "count*10 + witness_trust*6 + night_share*8 + recency_bonus",
+        "method": "decay_weight*10 + witness_trust*6 + night_share*8 + recency_bonus",
         "note": "Grouped from the free-text location label each citizen typed. "
+                "Each report's weight decays with a half-life (see half_life_hours); "
+                "a stretch with no report in the last 24 hours is marked cooling. "
                 "Witnesses are weighted by track record: a first confirmation counts "
                 "0.5, a third or later 1.0. Reports without a label are not ranked.",
     }
@@ -222,6 +224,12 @@ def civic_brief(
         f"Busiest window: {window} ({zone})",
         f"{len(night)} of {len(members)} reports happened at night",
         f"Last report: {last_local} {zone}",
+        f"Decayed weight: {corridor['decay_weight']} of {corridor['count']} reports",
+        f"Contested: {'yes' if corridor['contested'] else 'no'} "
+        f"({corridor['disagreement']} disagreeing)",
+        f"Cooling: {'yes' if corridor['cooling'] else 'no'}",
+        f"Chronic (reported in {corridor['weeks_active']} week(s)): "
+        f"{'yes' if corridor['chronic'] else 'no'}",
     ]
     score_line = (
         f"Risk score {corridor['risk_score']} = {corridor['count']} reports x10 + "

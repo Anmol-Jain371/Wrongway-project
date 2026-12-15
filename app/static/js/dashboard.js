@@ -232,7 +232,8 @@ function stabilityFlag(spot) {
   if (!grade) return "";
   const tone =
     grade.verdict === "stable" ? "is-stable" : grade.verdict === "sensitive" ? "is-sensitive" : "";
-  return `<span class="spot-flag ${tone}" title="${escapeHtml(grade.note || "")}">${grade.kept}/${grade.configs} settings</span>`;
+  const support = grade.support ? ` · ${grade.support}` : "";
+  return `<span class="spot-flag ${tone}" title="${escapeHtml(grade.note || "")}">${grade.kept}/${grade.configs} settings${support}</span>`;
 }
 
 function renderHotspots(payload) {
@@ -606,6 +607,9 @@ function renderCorridors(payload) {
             · ${corridor.witnesses} witness${corridor.witnesses === 1 ? "" : "es"}
             · ${Math.round(corridor.night_share * 100)}% at night
             · ${escapeHtml(categoryLabel(corridor.top_category))}
+            ${corridor.contested ? "· <em>contested</em>" : ""}
+            ${corridor.cooling ? "· cooling" : ""}
+            ${corridor.chronic ? "· chronic" : ""
           </div>
           ${forecast ? sparkline(forecast.hourly) : ""}
           <div class="corridor-bar"><span style="--w:${Math.round((corridor.risk_score / max) * 100)}%"></span></div>

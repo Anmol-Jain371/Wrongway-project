@@ -12,6 +12,9 @@ the answer is printed with the cluster:
 Matching is by member overlap (Jaccard over report IDs) plus centroid
 proximity, so a cluster that merely moves a few metres still counts as kept.
 Cheap by construction: six DBSCAN passes over one city's reports.
+
+Also reported: how many reports can disappear before the cluster dissolves
+(`slack`) and how many members are load-bearing (removing them dissolves it).
 """
 
 from __future__ import annotations
@@ -73,6 +76,27 @@ def stability(members: list[dict], rows: list[dict],
     else:
         verdict = "sensitive"
 
+    # How many reports can disappear before this stops being a hotspot.
+    slack = max(0, len(members) - base_min)
+
+    # A member is load-bearing when removing it dissolves the cluster: no
+    # cluster in the remaining rows still matches the original by overlap.
+    critical_members = 0
+    member_ids = {row["public_id"] for row in members}
+    for target in members:
+        remaining_rows = [row for row in rows if row["public_id"] != target["public_id"]]
+        spots = build_hotspots(remaining_rows, eps_m=base_eps, min_samples=base_min)
+        best = 0.0
+        for spot in spots:
+            score = _match(reference, spot, base_eps)
+            if score > best:
+                best = score
+        # Removing a load-bearing member drops overlap below half.
+        if best < 0.5:
+            critical_members += 1
+
+    support = "robust" if slack >= 2 else ("fragile" if slack == 0 else "holds")
+
     return {
         "configs": len(GRID),
         "kept": kept,
@@ -80,8 +104,13 @@ def stability(members: list[dict], rows: list[dict],
         "verdict": verdict,
         "base": {"eps_m": base_eps, "min_samples": base_min},
         "tested": tested,
+        "slack": slack,
+        "critical_members": critical_members,
+        "support": support,
         "note": "Same reports, re-clustered at 100/150/200 m and 2/3 reports. "
-                "A cluster that only exists at one setting is a threshold, not a road.",
+                "A cluster that only exists at one setting is a threshold, not a road. "
+                "slack = reports removable before the cluster dissolves; "
+                "critical_members = members whose removal dissolves it.",
     }
 
 

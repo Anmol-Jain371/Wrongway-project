@@ -57,7 +57,9 @@ def test_night_reports_raise_the_score():
     )[0]
     assert night["night_share"] == 1.0
     assert day["night_share"] == 0.0
-    assert night["risk_score"] == day["risk_score"] + 8
+    # Night adds 8 points on top of the (newer, less-decayed) base, so the gap
+    # is at least the night bonus.
+    assert night["risk_score"] >= day["risk_score"] + 8
 
 
 def test_corridors_are_ranked_and_capped():
@@ -80,3 +82,36 @@ def test_clock_reports_busiest_window(client, report_payload):
     assert payload["peak"]["count"] >= 1
     assert 0 <= payload["peak"]["from"] <= 23
     assert 0.0 <= payload["night_share"] <= 1.0
+
+
+def test_temporal_decay_weights_recent_reports_more():
+    now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    recent = build_corridors(
+        [_row("WW-1", "Hebbal flyover", created_at="2026-11-30T10:00:00+00:00")], now=now
+    )[0]
+    old = build_corridors(
+        [_row("WW-1", "Hebbal flyover", created_at="2026-11-20T10:00:00+00:00")], now=now
+    )[0]
+    assert recent["decay_weight"] > old["decay_weight"]
+    assert recent["risk_score"] > old["risk_score"]
+    assert old["cooling"] is True
+    assert recent["cooling"] is False
+
+
+def test_contested_stretch_is_flagged_when_categories_disagree():
+    rows = [
+        _row("WW-1", "Silk Board", category="wrong_way"),
+        _row("WW-2", "Silk Board", category="wrong_side_parking"),
+    ]
+    corridor = build_corridors(rows)[0]
+    assert corridor["contested"] is True
+    assert corridor["disagreement"] >= 1
+    assert "wrong_way" in corridor["categories"]
+    assert "wrong_side_parking" in corridor["categories"]
+
+
+def test_unanimous_stretch_is_not_contested():
+    rows = [_row(f"WW-{i}", "Silk Board", category="wrong_way") for i in range(3)]
+    corridor = build_corridors(rows)[0]
+    assert corridor["contested"] is False
+    assert corridor["disagreement"] == 0

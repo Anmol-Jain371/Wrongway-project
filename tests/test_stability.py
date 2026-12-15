@@ -61,3 +61,21 @@ def test_the_hotspots_endpoint_carries_the_score(client, report_payload):
     assert grade["configs"] == 6
     assert grade["verdict"] in {"stable", "holds", "sensitive"}
     assert payload["hotspots"][0]["report_ids"]
+
+
+def test_stability_reports_slack_and_support():
+    rows = [_row(f"R{index}", 12.9560 + index * 0.0002, 77.7010) for index in range(3)]
+    grade = stability(rows, rows, 150.0, 2)
+    assert "slack" in grade
+    assert "critical_members" in grade
+    assert "support" in grade
+    # 3 members, min_samples 2 -> one can be removed before dissolution.
+    assert grade["slack"] == 1
+    assert grade["support"] in {"robust", "holds", "fragile"}
+
+
+def test_a_cluster_with_no_slack_is_fragile():
+    rows = [_row("A", 12.9560, 77.7010), _row("B", 12.9562, 77.7010)]
+    grade = stability(rows, rows, 150.0, 2)
+    assert grade["slack"] == 0
+    assert grade["support"] == "fragile"
